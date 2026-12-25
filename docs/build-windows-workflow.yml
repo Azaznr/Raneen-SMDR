@@ -40,8 +40,12 @@ jobs:
       - name: Install pinned dependencies
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install --upgrade pip
           python -m pip install -r requirements.lock
+          if ($LASTEXITCODE -ne 0) { throw "requirements.lock install failed" }
+          python -m pip install "PySide6-Essentials==6.12.1" "shiboken6==6.12.1"
+          if ($LASTEXITCODE -ne 0) { throw "PySide6 install failed" }
           python -m pip install pywin32 tzdata "pyinstaller==6.11.1" "pytest==9.2.0"
           python -m pip install -e . --no-deps
           python -m pip list
