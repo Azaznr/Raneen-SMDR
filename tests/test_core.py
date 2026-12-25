@@ -27,6 +27,16 @@ def core(tmp_path):
         pass
 
 
+def wait_for(predicate, timeout=10.0):
+    """Poll until predicate() or timeout; fixed sleeps flake on slow
+    Windows CI runners (0.9.1-rc.4 build, 2026-12-25)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return predicate()
+
 def configured(core, port=0):
     import socket as s
     if not port:
@@ -87,8 +97,7 @@ def test_quarantine_and_source_filter(core):
     with socket.create_connection(("127.0.0.1", port)) as conn:
         conn.sendall(b"garbage,record\r\n")
         conn.sendall(b"truncated-without-terminator")
-    time.sleep(0.5)
-    assert core.db.stats()["quarantined"] >= 2
+    assert wait_for(lambda: core.db.stats()["quarantined"] >= 2)
     assert core.db.stats()["legs"] == 0
 
 
@@ -154,8 +163,7 @@ def test_connect_mode(core):
             "config": {"mode": "connect", "pbx_ip": "127.0.0.1",
                        "port": port, "pbx_timezone": "Asia/Riyadh"}}, None)
         assert response["ok"], response
-        time.sleep(0.8)
-        assert core.db.stats()["legs"] == 6
+        assert wait_for(lambda: core.db.stats()["legs"] == 6)
     finally:
         mock.stop()
 
@@ -163,14 +171,13 @@ def test_connect_mode(core):
 def test_backup_restore_rollback(core, tmp_path):
     port = configured(core)
     send_records("127.0.0.1", port, sample_records(3, BASE))
-    time.sleep(0.4)
+    assert wait_for(lambda: core.db.stats()["legs"] == 3)
     backup = str(tmp_path / "backup.sqlite3")
     manifest = core.db.backup_to(backup)
     assert manifest["sha256"]
     send_records("127.0.0.1", port,
                  sample_records(3, datetime(2026, 12, 26, 9, 0)))
-    time.sleep(0.4)
-    assert core.db.stats()["legs"] == 6
+    assert wait_for(lambda: core.db.stats()["legs"] == 6)
     from raneen_smdr.backup import restore_database, validate_backup
     assert validate_backup(backup)[0]
     ok, _ = restore_database(core, backup)
@@ -217,7 +224,7 @@ def test_backup_restore_via_ipc_ops(core, tmp_path):
     import shutil
     port = configured(core)
     send_records("127.0.0.1", port, sample_records(3, BASE))
-    time.sleep(0.5)
+    assert wait_for(lambda: core.db.stats()["legs"] == 3)
     token = core.handle("auth.login", {
         "username": "admin", "password": "correct horse battery"},
         None)["token"]
@@ -226,8 +233,7 @@ def test_backup_restore_via_ipc_ops(core, tmp_path):
     assert os.path.isfile(result["path"] + ".manifest.json")
     send_records("127.0.0.1", port,
                  sample_records(3, datetime(2026, 12, 26, 9, 0)))
-    time.sleep(0.5)
-    assert core.db.stats()["legs"] == 6
+    assert wait_for(lambda: core.db.stats()["legs"] == 6)
     stats = core.handle("data.stats", {}, token)
     staged = os.path.join(stats["staging_dir"], "candidate.sqlite3")
     shutil.copyfile(result["path"], staged)
@@ -246,7 +252,7 @@ def test_backup_restore_via_ipc_ops(core, tmp_path):
 def test_pipeline_group_commit_counters(core):
     port = configured(core)
     send_records("127.0.0.1", port, sample_records(9, BASE))
-    time.sleep(0.5)
+    assert wait_for(lambda: core.pipeline.counters["accepted"] == 9)
     core.pipeline.flush()
     assert core.db.stats()["legs"] == 9
     assert core.pipeline.counters["accepted"] == 9

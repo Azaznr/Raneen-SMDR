@@ -32,7 +32,11 @@ def seeded_core(tmp_path):
                    "bind_ip": "127.0.0.1", "port": port,
                    "company_name": "شركة الاختبار"}}, None)
     send_records("127.0.0.1", port, sample_records(6, BASE))
-    time.sleep(0.5)
+    # Poll, never a fixed sleep: slow Windows CI runners flake on it.
+    deadline = time.monotonic() + 10.0
+    while core.db.stats()["legs"] < 6 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert core.db.stats()["legs"] == 6
     return core
 
 
