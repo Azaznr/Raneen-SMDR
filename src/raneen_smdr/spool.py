@@ -40,7 +40,7 @@ class Spool:
         return os.path.getsize(self.path)
 
     def append(self, payload: bytes, received_utc: str,
-               spool_uuid: str | None = None) -> str:
+               spool_uuid: str | None = None, fsync: bool = True) -> str:
         spool_uuid = spool_uuid or uuid_mod.uuid4().hex
         entry = (_HEADER.pack(MAGIC, len(payload),
                               uuid_mod.UUID(spool_uuid).bytes,
@@ -52,8 +52,16 @@ class Spool:
             with open(self.path, "ab") as fh:
                 fh.write(entry)
                 fh.flush()
-                os.fsync(fh.fileno())
+                if fsync:
+                    os.fsync(fh.fileno())
         return spool_uuid
+
+    def sync(self):
+        """fsync the spool file (group-commit point for batched appends)."""
+        with self._lock:
+            with open(self.path, "ab") as fh:
+                fh.flush()
+                os.fsync(fh.fileno())
 
     def checkpoint(self) -> int:
         try:

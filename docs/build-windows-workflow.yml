@@ -1,5 +1,11 @@
 # Owner: commit this file as .github/workflows/build-windows.yml
 # (the Muse GitHub App cannot push workflow files).
+# Builds Raneen SMDR v0.9.1-rc.1 (pre-release) on Windows x64:
+# tests (fail-stop) -> PyInstaller UI+service+admin -> Inno Setup
+# installer -> silent install/service/UI smoke -> uninstall smoke
+# (data preserved) -> SHA-256 -> artifacts.
+# The repo uses GitHub's SHA-256 object format, so actions/checkout
+# cannot be used; source is fetched as the zipball of this exact commit.
 name: Build Raneen SMDR Windows Package
 
 on:
@@ -24,38 +30,88 @@ jobs:
           Expand-Archive source.zip -DestinationPath src-extract
           $inner = Get-ChildItem src-extract | Select-Object -First 1
           Move-Item "$($inner.FullName)\*" . -Force
+          if (-not (Test-Path packaging\installer.iss)) { throw "source zipball layout unexpected" }
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           architecture: x64
+
       - name: Install pinned dependencies
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.lock pywin32 tzdata pyinstaller pytest
-          python -m pip install -e .
-      - name: Test
+          python -m pip install -r requirements.lock
+          python -m pip install pywin32 tzdata "pyinstaller==6.11.1" "pytest==9.2.0"
+          python -m pip install -e . --no-deps
+          python -m pip list
+
+      - name: Test (mandatory, fail-stop)
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: "1"
         run: python -m pytest tests -q
+
       - name: Build executables (PyInstaller onedir)
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm packaging/ui.spec
-          python -m PyInstaller --noconfirm packaging/service.spec
-          python -m PyInstaller --noconfirm packaging/admin.spec
+          python -m PyInstaller --noconfirm packaging\ui.spec
+          python -m PyInstaller --noconfirm packaging\service.spec
+          python -m PyInstaller --noconfirm packaging\admin.spec
+          foreach ($exe in "dist\RaneenSMDR\RaneenSMDR.exe",
+                           "dist\RaneenSMDRCollector\RaneenSMDRCollector.exe",
+                           "dist\RaneenSMDRAdmin\RaneenSMDRAdmin.exe") {
+            if (-not (Test-Path $exe)) { throw "missing $exe" }
+          }
+
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
+          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe"
+          if (-not (Test-Path $setup)) { throw "installer not produced: $setup" }
+
+      - name: Smoke - silent install, service, UI launch
+        shell: pwsh
+        run: |
+          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          $svc = Get-Service RaneenSMDRCollector -ErrorAction Stop
+          if ($svc.Status -ne "Running") {
+            Start-Service RaneenSMDRCollector
+            $svc.WaitForStatus("Running", "00:00:30")
+          }
+          $ui = Start-Process "C:\Program Files\Raneen\SMDR\ui\RaneenSMDR.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($ui.HasExited) { throw "UI exited early with $($ui.ExitCode)" }
+          Stop-Process -Id $ui.Id -Force
+          if (-not (Test-Path "C:\ProgramData\Raneen\SMDR")) { throw "ProgramData dir missing" }
+
+      - name: Smoke - silent uninstall preserves data
+        shell: pwsh
+        run: |
+          $unins = Get-ChildItem "C:\Program Files\Raneen\SMDR\unins*.exe" | Select-Object -First 1
+          if (-not $unins) { throw "uninstaller not found" }
+          $p = Start-Process $unins.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstaller exit $($p.ExitCode)" }
+          if (Get-Service RaneenSMDRCollector -ErrorAction SilentlyContinue) {
+            throw "service still registered after uninstall"
+          }
+          if (-not (Test-Path "C:\ProgramData\Raneen\SMDR")) {
+            throw "data directory was deleted by silent uninstall"
+          }
+
       - name: Checksum (sign BEFORE this step on release builds)
         shell: pwsh
         run: |
-          $exe = Get-ChildItem dist-release\*.exe | Select-Object -First 1
-          python scripts\checksum.py $exe.FullName
+          python scripts\checksum.py dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe
+          Copy-Item TEST_REPORT.md, PERFORMANCE_REPORT.md, KNOWN_LIMITATIONS.md, RELEASE_NOTES.md, AVAYA_LIVE_UAT.md dist-release\
+
       - uses: actions/upload-artifact@v4
         with:
-          name: RaneenSMDR-windows-${{ github.ref_name }}
+          name: RaneenSMDR-windows-rc
           path: dist-release/*
+          if-no-files-found: error

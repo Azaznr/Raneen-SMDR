@@ -202,3 +202,62 @@ def test_no_hub_or_tarmiz_dependency():
                 assert "tarmiz" not in line, path
                 assert "callcenter" not in line, path
                 assert "raneen_hub" not in line, path
+
+
+def test_backup_restore_via_ipc_ops(core, tmp_path):
+    """Installed-product path: service writes backups/, GUI stages the
+    restore candidate in staging/, basename-only (no traversal)."""
+    import os
+    import shutil
+    port = configured(core)
+    send_records("127.0.0.1", port, sample_records(3, BASE))
+    time.sleep(0.5)
+    token = core.handle("auth.login", {
+        "username": "admin", "password": "correct horse battery"},
+        None)["token"]
+    result = core.handle("data.backup", {}, token)
+    assert result["ok"] and os.path.isfile(result["path"])
+    assert os.path.isfile(result["path"] + ".manifest.json")
+    send_records("127.0.0.1", port,
+                 sample_records(3, datetime(2026, 12, 26, 9, 0)))
+    time.sleep(0.5)
+    assert core.db.stats()["legs"] == 6
+    stats = core.handle("data.stats", {}, token)
+    staged = os.path.join(stats["staging_dir"], "candidate.sqlite3")
+    shutil.copyfile(result["path"], staged)
+    shutil.copyfile(result["path"] + ".manifest.json",
+                    staged + ".manifest.json")
+    bad = core.handle("data.restore", {"filename": "../candidate.sqlite3"},
+                      token)
+    assert not bad["ok"] and bad["error"] == "INVALID_FILENAME"
+    restored = core.handle("data.restore",
+                           {"filename": "candidate.sqlite3"}, token)
+    assert restored["ok"], restored
+    assert core.db.stats()["legs"] == 3
+    assert not os.path.exists(staged)  # staged candidate cleaned up
+
+
+def test_pipeline_group_commit_counters(core):
+    port = configured(core)
+    send_records("127.0.0.1", port, sample_records(9, BASE))
+    time.sleep(0.5)
+    core.pipeline.flush()
+    assert core.db.stats()["legs"] == 9
+    assert core.pipeline.counters["accepted"] == 9
+    assert core.spool.checkpoint() == core.spool.size()
+
+
+def test_version_consistency_rc():
+    import pathlib
+    root = pathlib.Path(__file__).parent.parent
+    from raneen_smdr import VERSION
+    assert VERSION == "0.9.1-rc.1"
+    installer = (root / "packaging" / "installer.iss").read_text()
+    assert '#define AppVersion "0.9.1-rc.1"' in installer
+    assert "RaneenSMDR-Setup-v{#AppVersion}-x64" in installer
+    workflow = (root / "docs" / "build-windows-workflow.yml").read_text()
+    assert "RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe" in workflow
+    assert "zipball/${{ github.sha }}" in workflow
+    assert "name: RaneenSMDR-windows-rc" in workflow  # no slash in name
+    pyproject = (root / "pyproject.toml").read_text()
+    assert 'version = "0.9.1rc1"' in pyproject

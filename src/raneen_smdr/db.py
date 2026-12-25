@@ -150,7 +150,15 @@ class Database:
         c.execute("PRAGMA busy_timeout=5000")
         if self.path != ":memory:":
             c.execute("PRAGMA journal_mode=WAL")
-            c.execute("PRAGMA synchronous=FULL")
+            # NORMAL + the fsynced spool is the durability design:
+            # every frame is fsynced to the spool before DB ingest, and
+            # the spool checkpoint only advances after sync() below, so
+            # a power loss replays from the spool (UUID-idempotent)
+            # instead of losing records. FULL cost ~3 fsyncs/record
+            # and measured 52 records/s on a real disk (below the
+            # 100/s reference target); see PERFORMANCE_REPORT.md.
+            c.execute("PRAGMA synchronous=NORMAL")
+            c.execute("PRAGMA cache_size=-65536")  # 64 MiB page cache
 
     def _migrate(self):
         with self._lock:
@@ -173,6 +181,12 @@ class Database:
                         self.conn.execute(
                             "INSERT INTO schema_migrations VALUES (?,?)",
                             (version, utc_now()))
+
+    def sync(self):
+        """Force WAL contents into the DB file with fsync. The pipeline
+        advances the spool checkpoint only after this returns."""
+        with self._lock:
+            self.conn.execute("PRAGMA wal_checkpoint(FULL)")
 
     def close(self):
         with self._lock:
@@ -345,16 +359,19 @@ class Database:
             clauses.append("l.connected_s<=?")
             params.append(f.max_connected_s)
         if f.extension:
+            # IN-subquery lets SQLite drive from the leg_numbers index
+            # instead of probing it for every leg (measured 670 ms p95
+            # at 1M rows with EXISTS; target is 500 ms).
             clauses.append(
-                "EXISTS (SELECT 1 FROM leg_numbers n WHERE n.leg_id=l.id "
-                "AND n.is_extension=1 AND n.normalized=?)")
+                "l.id IN (SELECT leg_id FROM leg_numbers "
+                "WHERE is_extension=1 AND normalized=?)")
             params.append(f.extension.strip())
         if f.phone_contains:
             from .parser import normalize_number
             needle = _like_escape(normalize_number(f.phone_contains))
             clauses.append(
-                "EXISTS (SELECT 1 FROM leg_numbers n WHERE n.leg_id=l.id "
-                "AND n.normalized LIKE ? ESCAPE '\\')")
+                "l.id IN (SELECT leg_id FROM leg_numbers "
+                "WHERE normalized LIKE ? ESCAPE '\\')")
             params.append(f"%{needle}%")
         return (" WHERE " + " AND ".join(clauses)) if clauses else "", params
 
@@ -367,10 +384,16 @@ class Database:
         with self._lock:
             total = self.conn.execute(
                 f"SELECT COUNT(*) FROM call_legs l{where}", params).fetchone()[0]
+            # Deferred join: page through ids on the covering index
+            # first, then fetch full rows only for the page. A plain
+            # OFFSET over full rows measured p95 111 s at page 10000
+            # on 1M records.
             rows = self.conn.execute(
                 f"SELECT l.*, r.parse_state FROM call_legs l "
-                f"JOIN raw_records r ON r.id=l.raw_id{where} "
-                f"ORDER BY {sort} LIMIT ? OFFSET ?",
+                f"JOIN raw_records r ON r.id=l.raw_id "
+                f"WHERE l.id IN (SELECT l.id FROM call_legs l{where} "
+                f"ORDER BY {sort} LIMIT ? OFFSET ?) "
+                f"ORDER BY {sort}",
                 params + [page_size, (page - 1) * page_size]).fetchall()
         return {"total": total, "page": page, "page_size": page_size,
                 "rows": [dict(r) for r in rows]}
@@ -417,8 +440,10 @@ class Database:
             with self._lock:
                 rows = self.conn.execute(
                     f"SELECT l.*, r.parse_state FROM call_legs l "
-                    f"JOIN raw_records r ON r.id=l.raw_id{where} "
-                    f"ORDER BY {sort} LIMIT ? OFFSET ?",
+                    f"JOIN raw_records r ON r.id=l.raw_id "
+                    f"WHERE l.id IN (SELECT l.id FROM call_legs l{where} "
+                    f"ORDER BY {sort} LIMIT ? OFFSET ?) "
+                    f"ORDER BY {sort}",
                     params + [batch, offset]).fetchall()
             if not rows:
                 return

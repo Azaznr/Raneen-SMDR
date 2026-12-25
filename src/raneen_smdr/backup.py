@@ -55,6 +55,13 @@ def restore_database(core, path: str) -> tuple[bool, str]:
     if was_running:
         core.collector.stop(timeout=5)
         core.collector = None
+    if getattr(core, "pipeline", None):
+        # Drain queued frames and mark the spool fully committed, so
+        # replay after the swap cannot resurrect records that the
+        # restored (older) database intentionally does not contain.
+        core.pipeline.flush()
+        core.spool.set_checkpoint(core.spool.size())
+        core.spool.compact_if_drained()
     try:
         core.db.backup_to(rollback_path)
         core.db.close()

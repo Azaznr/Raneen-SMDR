@@ -47,14 +47,32 @@ def main(argv=None) -> int:
         core.db.close()
         return 0 if not error else 1
 
-    # UI: in-process core for single-process use; the installed product
-    # connects to the Windows service over the named pipe.
+    # UI: the installed Windows product talks to the collector service
+    # over the named pipe and never opens ProgramData/SQLite itself
+    # (the service owns the DB, spool, and collector port; a second
+    # in-process core would collide with it and fail its ACLs).
+    # In-process core is only for development: non-Windows, or an
+    # explicit --data-dir trial directory.
     os.environ.setdefault("QT_QPA_PLATFORM", "")
     from PySide6.QtWidgets import QApplication
-    from .service_core import ServiceCore
-    from .ui.main_window import LocalBackend, MainWindow
+    from .ui.main_window import LocalBackend, MainWindow, PipeBackend
     app = QApplication(sys.argv)
     app.setApplicationName("Raneen SMDR")
+    if sys.platform == "win32" and not args.data_dir:
+        backend = PipeBackend()
+        health = {}
+        import time
+        for _ in range(30):  # service may still be starting after boot
+            health = backend.call("health.get")
+            if health.get("ok"):
+                break
+            time.sleep(0.5)
+        window = MainWindow(backend,
+                            lang=health.get("language", "ar"),
+                            appearance=health.get("appearance", "system"))
+        window.show()
+        return app.exec()
+    from .service_core import ServiceCore
     core = ServiceCore(data_dir)
     core.start()
     config = core.config

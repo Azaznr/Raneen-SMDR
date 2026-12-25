@@ -23,7 +23,7 @@ from .theme import stylesheet
 
 
 class LocalBackend:
-    """In-process core (development / single-process trial)."""
+    """In-process core (development / single-process trial only)."""
 
     def __init__(self, core):
         self.core, self.token = core, None
@@ -35,6 +35,21 @@ class LocalBackend:
         if op == "auth.logout":
             self.token = None
         return response
+
+
+class PipeBackend:
+    """Installed product: GUI talks to the Windows collector service
+    over the named pipe; it never opens SQLite/ProgramData directly."""
+
+    def __init__(self):
+        from ..ipc import NamedPipeClient
+        self.client = NamedPipeClient()
+
+    def call(self, op, params=None):
+        try:
+            return self.client.call(op, params or {})
+        except ConnectionError:
+            return {"ok": False, "error": "SERVICE_UNAVAILABLE"}
 
 
 class MainWindow(QMainWindow):
@@ -51,7 +66,12 @@ class MainWindow(QMainWindow):
         self.apply_language(lang)
         self.apply_appearance(appearance)
         health = self.backend.call("health.get")
-        if not health.get("configured"):
+        if not health.get("ok"):
+            self.stack.setCurrentWidget(self.login_page)
+            self.login_error.setText(self.tr.t("service_unavailable"))
+            self.login_error.show()
+            self.service_badge.setText(self.tr.t("service_unavailable"))
+        elif not health.get("configured"):
             self.stack.setCurrentWidget(self.setup_page)
         else:
             self.stack.setCurrentWidget(self.login_page)
@@ -730,9 +750,26 @@ class MainWindow(QMainWindow):
     def backup(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "", "raneen-smdr-backup.sqlite3", "SQLite (*.sqlite3)")
-        if path and hasattr(self.backend, "core"):
+        if not path:
+            return
+        import shutil
+        if hasattr(self.backend, "core"):
             self.backend.core.db.backup_to(path)
-            QMessageBox.information(self, "Raneen SMDR", self.tr.t("saved"))
+        else:
+            # Service creates the consistent backup in backups/; GUI
+            # copies it (and its manifest) to the chosen destination.
+            result = self.backend.call("data.backup")
+            if not result.get("ok"):
+                QMessageBox.warning(self, "Raneen SMDR",
+                                    str(result.get("error")))
+                return
+            shutil.copyfile(result["path"], path)
+            manifest = result["path"] + ".manifest.json"
+            try:
+                shutil.copyfile(manifest, path + ".manifest.json")
+            except OSError:
+                pass
+        QMessageBox.information(self, "Raneen SMDR", self.tr.t("saved"))
 
     def restore(self):
         if QMessageBox.question(self, "Raneen SMDR",
@@ -741,12 +778,35 @@ class MainWindow(QMainWindow):
             return
         path, _ = QFileDialog.getOpenFileName(
             self, "", "", "SQLite (*.sqlite3)")
-        if path and hasattr(self.backend, "core"):
+        if not path:
+            return
+        if hasattr(self.backend, "core"):
             from ..backup import restore_database
             ok, message = restore_database(self.backend.core, path)
-            QMessageBox.information(self, "Raneen SMDR", message)
-            if ok:
-                self.logout()
+        else:
+            # Stage the candidate where the service can validate it;
+            # the service only accepts a basename inside staging/.
+            import os
+            import shutil
+            import uuid
+            stats = self.backend.call("data.stats")
+            staging = stats.get("staging_dir")
+            if not staging:
+                QMessageBox.warning(self, "Raneen SMDR",
+                                    self.tr.t("service_unavailable"))
+                return
+            name = f"restore-{uuid.uuid4().hex}.sqlite3"
+            shutil.copyfile(path, os.path.join(staging, name))
+            manifest = path + ".manifest.json"
+            if os.path.exists(manifest):
+                shutil.copyfile(manifest,
+                                os.path.join(staging, name + ".manifest.json"))
+            result = self.backend.call("data.restore", {"filename": name})
+            ok = bool(result.get("ok"))
+            message = "restored" if ok else str(result.get("error"))
+        QMessageBox.information(self, "Raneen SMDR", message)
+        if ok:
+            self.logout()
 
     def diagnostics(self):
         result = self.backend.call("diagnostics.get")

@@ -51,6 +51,7 @@ STRINGS = {
         "restore_confirm": "الاستعادة ستستبدل البيانات الحالية. متابعة؟",
         "diagnostics": "حزمة تشخيص (منزوعة الأرقام)",
         "privacy": "جميع سجلات المكالمات تبقى محليًا على هذا الجهاز. لا تتبع ولا إرسال خارجي.",
+        "service_unavailable": "خدمة Raneen SMDR Collector غير متاحة. تأكد أنها تعمل من خدمات Windows ثم أعد فتح التطبيق.",
     },
     "en": {
         "app_name": "Raneen SMDR", "call_logs": "Call Logs",
@@ -101,6 +102,7 @@ STRINGS = {
         "restore_confirm": "Restore replaces current data. Continue?",
         "diagnostics": "Diagnostics bundle (numbers redacted)",
         "privacy": "All call records stay local on this device. No tracking, no external sending.",
+        "service_unavailable": "Raneen SMDR Collector service is unavailable. Start it in Windows Services, then reopen the app.",
     },
 }
 

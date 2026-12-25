@@ -1,13 +1,16 @@
-; Raneen SMDR installer (Inno Setup). Build on Windows x64 with ISCC.
-; Produces ONE download: RaneenSMDR-Setup-v1.0.0-x64.exe containing
-; UI + collector service + admin tool. Data lives in ProgramData and
-; is preserved on upgrade and on uninstall by default.
+; Raneen SMDR installer (Inno Setup 6). Build on Windows x64 with ISCC.
+; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe containing
+; UI + collector service + admin tool. Data lives in ProgramData and is
+; preserved on upgrade and on uninstall by default (silent uninstall
+; never deletes data). RC builds are unsigned pre-releases unless the
+; release runner signs them; unsigned = internal/field trial only.
 #define AppName "Raneen SMDR"
-#define AppVersion "0.9.0"
+#define AppVersion "0.9.1-rc.1"
 #define ServiceName "RaneenSMDRCollector"
+#define UsersGroup "RaneenSMDRUsers"
 
 [Setup]
-AppId={{8F3A2C41-6B7D-4E21-9A55-RANEENSMDR01}
+AppId={{8F3A2C41-6B7D-4E21-9A55-3C7E1B90D214}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Raneen
@@ -21,8 +24,8 @@ OutputBaseFilename=RaneenSMDR-Setup-v{#AppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; SignTool is configured on the release runner; unsigned builds are
-; internal trials only and must not be published as public releases.
+; SignTool is configured on the release runner; checksum is generated
+; AFTER signing. Unsigned builds must not be published as stable.
 
 [Languages]
 Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
@@ -36,37 +39,88 @@ Source: "..\dist\RaneenSMDR\*"; DestDir: "{app}\ui"; Flags: recursesubdirs ignor
 Source: "..\dist\RaneenSMDRCollector\*"; DestDir: "{app}\service"; Flags: recursesubdirs ignoreversion
 Source: "..\dist\RaneenSMDRAdmin\*"; DestDir: "{app}\tools"; Flags: recursesubdirs ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\RELEASE_NOTES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\AVAYA_LIVE_UAT.md"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Dirs]
+; DB/spool stay restricted to admins + SYSTEM + the service account
+; (LocalService grant is applied in [Run] by SID). Only backups/ and
+; staging/ are ACLed for the GUI group so backup/restore can work
+; without giving the GUI access to the live database.
 Name: "{commonappdata}\Raneen\SMDR"; Permissions: admins-full system-full
 Name: "{commonappdata}\Raneen\SMDR\spool"; Permissions: admins-full system-full
 Name: "{commonappdata}\Raneen\SMDR\logs"; Permissions: admins-full system-full
+Name: "{commonappdata}\Raneen\SMDR\backups"; Permissions: admins-full system-full
+Name: "{commonappdata}\Raneen\SMDR\staging"; Permissions: admins-full system-full
 
 [Icons]
 Name: "{group}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"
 Name: "{autodesktop}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"; Tasks: desktopicon
 
 [Run]
-; Register + start the collector service (least-privilege LocalService).
-Filename: "{app}\service\RaneenSMDRCollector.exe"; Parameters: "--startup auto install"; Flags: runhidden waituntilterminated
+; 1) Local group for GUI/IPC access; add the installing user.
+Filename: "net.exe"; Parameters: "localgroup {#UsersGroup} /add"; Flags: runhidden waituntilterminated
+Filename: "net.exe"; Parameters: "localgroup {#UsersGroup} ""{username}"" /add"; Flags: runhidden waituntilterminated
+; 2) Service account (LocalService, SID S-1-5-19) may modify data;
+;    GUI group may read backups and write staging only.
+Filename: "icacls.exe"; Parameters: """{commonappdata}\Raneen\SMDR"" /grant *S-1-5-19:(OI)(CI)M /T /Q"; Flags: runhidden waituntilterminated
+Filename: "icacls.exe"; Parameters: """{commonappdata}\Raneen\SMDR\backups"" /grant ""{#UsersGroup}"":(OI)(CI)R /Q"; Flags: runhidden waituntilterminated
+Filename: "icacls.exe"; Parameters: """{commonappdata}\Raneen\SMDR\staging"" /grant ""{#UsersGroup}"":(OI)(CI)M /Q"; Flags: runhidden waituntilterminated
+; 3) Register the service only when absent (upgrade keeps registration);
+;    least-privilege LocalService, auto start, recovery restarts.
+Filename: "{app}\service\RaneenSMDRCollector.exe"; Parameters: "--startup auto install"; Flags: runhidden waituntilterminated; Check: ServiceMissing
 Filename: "sc.exe"; Parameters: "config {#ServiceName} obj= ""NT AUTHORITY\LocalService"" start= auto"; Flags: runhidden waituntilterminated
 Filename: "sc.exe"; Parameters: "failure {#ServiceName} reset= 86400 actions= restart/5000/restart/30000/restart/60000"; Flags: runhidden waituntilterminated
+; 4) Inbound firewall rule scoped to the collector program on
+;    private/domain profiles (source-IP allowlist is enforced in app).
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Raneen SMDR Collector"""; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Raneen SMDR Collector"" dir=in action=allow program=""{app}\service\RaneenSMDRCollector.exe"" profile=private,domain enable=yes"; Flags: runhidden waituntilterminated
+; 5) Start service, then offer the GUI (setup wizard on first run).
 Filename: "sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden waituntilterminated
 Filename: "{app}\ui\RaneenSMDR.exe"; Description: "Launch Raneen SMDR"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "sc.exe"; Parameters: "stop {#ServiceName}"; Flags: runhidden waituntilterminated; RunOnceId: "StopSvc"
 Filename: "{app}\service\RaneenSMDRCollector.exe"; Parameters: "remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSvc"
-; Firewall rule created during setup is removed by name; data in
-; ProgramData is intentionally preserved unless the user opts in.
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Raneen SMDR Collector"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFw"
+; ProgramData records are preserved by default (see [Code]).
 
 [Code]
+function ServiceExists: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec('sc.exe', 'query {#ServiceName}', '', SW_HIDE,
+                 ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+function ServiceMissing: Boolean;
+begin
+  Result := not ServiceExists;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  { Upgrade: stop the running collector so its exe/DB are not locked.
+    Data in ProgramData is untouched. }
+  if ServiceExists then
+    Exec('sc.exe', 'stop {#ServiceName}', '', SW_HIDE,
+         ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Delete Raneen SMDR call data in ProgramData as well? ' +
-              'Choose No to keep all records.', mbConfirmation, MB_YESNO) = IDYES then
-      DelTree(ExpandConstant('{commonappdata}\Raneen\SMDR'), True, True, True);
+    { Silent uninstall always preserves data; interactive asks. }
+    if not UninstallSilent then
+      if MsgBox('Delete Raneen SMDR call data in ProgramData as well? ' +
+                'Choose No to keep all records.', mbConfirmation,
+                MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(ExpandConstant('{commonappdata}\Raneen\SMDR'),
+                True, True, True);
   end;
 end;

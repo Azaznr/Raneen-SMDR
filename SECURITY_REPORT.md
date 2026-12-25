@@ -1,4 +1,4 @@
-# Security Report — 0.9.0 pre-release
+# Security Report — 0.9.1-rc.1 (Release Candidate)
 
 Implemented: Argon2id password hashing (PBKDF2 fallback documented in
 ADR-012), 12-char minimum + common-password rejection, login lockout
@@ -11,9 +11,17 @@ traces in IPC errors, backup checksum manifest + integrity validation
 + rollback, no telemetry/analytics/tracking, no outbound connections
 except optional Connect-mode TCP to the configured PBX.
 
+RC hardening: GUI uses the named pipe only (DACL SYSTEM/Admins/
+RaneenSMDRUsers, remote clients rejected); ProgramData DB/spool are
+admins+SYSTEM+LocalService only, GUI group gets backups/ read and
+staging/ write; restore accepts a staging basename only; firewall
+rule is program-scoped to private/domain profiles.
+
 Honest limits: SMDR itself is plaintext TCP (use trusted LAN/VLAN);
 IP allowlist is not cryptographic authentication; SQLite is not
 encrypted at rest (relies on NTFS ACL + customer BitLocker policy);
-Windows named-pipe ACL and service-account hardening are coded/
-scripted but NOT verified on Windows; dependency vulnerability scan
-and SBOM generation are release-pipeline steps not yet run.
+group-commit has a bounded power-loss window (one 25 ms batch) for
+frames not yet spool-fsynced; Windows named-pipe ACL, service-account
+ACLs, and firewall rule are coded/scripted but NOT verified on real
+Windows; dependency vulnerability scan and SBOM generation are
+release-pipeline steps not yet run.

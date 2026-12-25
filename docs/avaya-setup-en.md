@@ -10,8 +10,10 @@
 7. Save/Merge per your permissions.
 8. In Raneen SMDR: Settings > Connection > Receive mode, Avaya IP,
    same port, then Save & Apply.
-9. Allow inbound TCP on that port in Windows Firewall from the Avaya
-   IP only (Private/Domain). Never expose it to the internet.
+9. The installer already created an inbound firewall rule for the
+   collector program (Private/Domain profiles); the app additionally
+   accepts records only from the configured Avaya IP. Never expose
+   the port to the internet.
 10. Make and end a test call; it must appear in Call Logs.
     "Listening" alone is not proof of delivery — the record is.
 

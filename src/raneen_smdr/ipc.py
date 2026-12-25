@@ -149,35 +149,128 @@ class IpcClient:
             return response
 
 
+class NamedPipeClient:  # pragma: no cover - Windows only
+    """GUI-side client for the collector service named pipe.
+
+    One connection per request (matching the server loop); the session
+    token is held here exactly like the loopback IpcClient. The GUI
+    never opens SQLite or the ProgramData data directory directly.
+    """
+
+    def __init__(self, pipe_name: str = PIPE_NAME, timeout_ms: int = 10000):
+        if sys.platform != "win32":
+            raise RuntimeError("named pipe IPC is Windows-only")
+        self.pipe_name, self.timeout_ms = pipe_name, timeout_ms
+        self.token: str | None = None
+        self._lock = threading.Lock()
+
+    def call(self, op: str, params: dict | None = None) -> dict:
+        import pywintypes
+        import win32file
+        import win32pipe
+        with self._lock:
+            request = {"protocol": 1, "request_id": uuid.uuid4().hex,
+                       "op": op, "params": params or {}, "token": self.token}
+            try:
+                win32pipe.WaitNamedPipe(self.pipe_name, self.timeout_ms)
+                handle = win32file.CreateFile(
+                    self.pipe_name,
+                    win32file.GENERIC_READ | win32file.GENERIC_WRITE,
+                    0, None, win32file.OPEN_EXISTING, 0, None)
+            except pywintypes.error as exc:
+                raise ConnectionError("SERVICE_UNAVAILABLE") from exc
+            try:
+                win32file.WriteFile(handle, encode_message(request))
+
+                def recv_exact(n: int) -> bytes:
+                    data = b""
+                    while len(data) < n:
+                        chunk = win32file.ReadFile(handle, n - len(data))[1]
+                        if not chunk:
+                            break
+                        data += chunk
+                    return data
+                response = read_message(recv_exact)
+            finally:
+                win32file.CloseHandle(handle)
+            if response is None:
+                raise ConnectionError("SERVICE_UNAVAILABLE")
+            if op == "auth.login" and response.get("ok"):
+                self.token = response["token"]
+            if op == "auth.logout":
+                self.token = None
+            return response
+
+
+def _pipe_security_attributes():  # pragma: no cover - Windows only
+    """DACL: SYSTEM + Administrators full, RaneenSMDRUsers read/write.
+
+    The installer creates the local group and adds the installing user.
+    If the group is absent (manual service install), fall back to the
+    default DACL rather than failing to start; app-level auth still
+    applies to every operation except health/first setup.
+    """
+    try:
+        import win32security
+        sid, _domain, _type = win32security.LookupAccountName(
+            None, "RaneenSMDRUsers")
+        sid_text = win32security.ConvertSidToStringSid(sid)
+        sddl = (f"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;{sid_text})")
+        descriptor = win32security.ConvertStringSecurityDescriptorToSecurityDescriptor(
+            sddl, 1)  # SDDL_REVISION_1
+        attrs = win32security.SECURITY_ATTRIBUTES()
+        attrs.SECURITY_DESCRIPTOR = descriptor
+        return attrs
+    except Exception:
+        return None
+
+
 def serve_named_pipe(core):  # pragma: no cover - Windows only
     """Windows named-pipe server loop (pywin32). Local-only by design:
-    PIPE_REJECT_REMOTE_CLIENTS. ACL hardening is applied via the
-    security descriptor built by the service host/installer."""
+    PIPE_REJECT_REMOTE_CLIENTS plus a DACL limited to SYSTEM,
+    Administrators, and the RaneenSMDRUsers group (see above)."""
     if sys.platform != "win32":
         raise RuntimeError("named pipe IPC is Windows-only")
+    import time
+
+    import pywintypes
     import win32file
     import win32pipe
-    import pywintypes
+    attrs = _pipe_security_attributes()
     while True:
-        pipe = win32pipe.CreateNamedPipe(
-            PIPE_NAME,
-            win32pipe.PIPE_ACCESS_DUPLEX,
-            win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_READMODE_BYTE
-            | win32pipe.PIPE_WAIT | 0x00000008,  # PIPE_REJECT_REMOTE_CLIENTS
-            win32pipe.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, None)
+        try:
+            pipe = win32pipe.CreateNamedPipe(
+                PIPE_NAME,
+                win32pipe.PIPE_ACCESS_DUPLEX,
+                win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_READMODE_BYTE
+                | win32pipe.PIPE_WAIT | 0x00000008,  # REJECT_REMOTE_CLIENTS
+                win32pipe.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, attrs)
+        except pywintypes.error:
+            time.sleep(1)
+            continue
         try:
             win32pipe.ConnectNamedPipe(pipe, None)
-            header = win32file.ReadFile(pipe, _HEADER.size)[1]
-            (length,) = _HEADER.unpack(header)
-            if length > MAX_REQUEST:
-                raise ValueError("REQUEST_TOO_LARGE")
-            body = b""
-            while len(body) < length:
-                body += win32file.ReadFile(pipe, length - len(body))[1]
-            request = json.loads(body.decode("utf-8"))
-            response = core.handle(request.get("op", ""),
-                                   request.get("params") or {},
-                                   request.get("token"))
+
+            def recv_exact(n: int) -> bytes:
+                data = b""
+                while len(data) < n:
+                    chunk = win32file.ReadFile(pipe, n - len(data))[1]
+                    if not chunk:
+                        break
+                    data += chunk
+                return data
+            request = read_message(recv_exact)
+            if request is None:
+                continue
+            if request.get("protocol", 1) != 1:
+                response = {"ok": False, "error": "INCOMPATIBLE_VERSION"}
+            else:
+                try:
+                    response = core.handle(request.get("op", ""),
+                                           request.get("params") or {},
+                                           request.get("token"))
+                except Exception:
+                    response = {"ok": False, "error": "INTERNAL_ERROR"}
             response["request_id"] = request.get("request_id")
             win32file.WriteFile(pipe, encode_message(response))
         except (pywintypes.error, ValueError, json.JSONDecodeError):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "raneen-smdr"
-version = "0.9.0"
+version = "0.9.1rc1"
 description = "Raneen SMDR - free local Avaya IP Office SMDR call-log application for Windows"
 requires-python = ">=3.12"
 license = { text = "Proprietary freeware" }
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pyinstaller"]
+dev = ["pytest==9.2.0", "pyinstaller==6.11.1"]
 
 [project.scripts]
 raneen-smdr = "raneen_smdr.__main__:main"

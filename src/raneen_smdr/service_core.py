@@ -56,7 +56,14 @@ def validate_config(cfg: dict) -> str | None:
 class ServiceCore:
     def __init__(self, data_dir: str):
         self.data_dir = data_dir
-        os.makedirs(data_dir, exist_ok=True)
+        # backups/ (service writes, GUI group reads) and staging/ (GUI
+        # group writes a restore candidate, service validates it) are
+        # the only data subdirectories the installer ACLs for the GUI
+        # group; the DB and spool stay service/admin-only.
+        self.backups_dir = os.path.join(data_dir, "backups")
+        self.staging_dir = os.path.join(data_dir, "staging")
+        for path in (data_dir, self.backups_dir, self.staging_dir):
+            os.makedirs(path, exist_ok=True)
         self.db = Database(os.path.join(data_dir, "smdr.sqlite3"))
         self.spool = Spool(os.path.join(data_dir, "spool"))
         self.auth = AuthService(self.db)
@@ -76,9 +83,14 @@ class ServiceCore:
             if self.collector:
                 self.collector.stop()
                 self.collector = None
+            if self.pipeline:
+                self.pipeline.close()
             self.db.close()
 
     def _start_collector(self, cfg: dict) -> str | None:
+        if self.pipeline:  # drain + stop previous worker before replacing
+            self.pipeline.close()
+            self.pipeline = None
         source_id = self.db.ensure_source(
             cfg["pbx_ip"], cfg["mode"], cfg["port"], cfg.get("bind_ip"),
             cfg.get("pbx_timezone", "Asia/Riyadh"))
@@ -109,6 +121,8 @@ class ServiceCore:
         if op == "health.get":
             return {"ok": True, "version": VERSION, "protocol": 1,
                     "configured": bool(self.config.get("configured")),
+                    "language": self.config.get("language", "ar"),
+                    "appearance": self.config.get("appearance", "system"),
                     "state": self.collector.stats.state if self.collector
                     else "unconfigured"}
         if op == "setup.initialize":
@@ -148,13 +162,53 @@ class ServiceCore:
             "collector.status": lambda: {"ok": True, **self._status()},
             "collector.test": lambda: self._test_connection(params),
             "data.stats": lambda: {"ok": True, **self.db.stats(),
+                                   "data_dir": self.data_dir,
+                                   "backups_dir": self.backups_dir,
+                                   "staging_dir": self.staging_dir,
                                    **(self.pipeline.disk_status(self.db.path)
                                       if self.pipeline else {})},
+            "data.backup": lambda: self._backup(),
+            "data.restore": lambda: self._restore(params),
             "diagnostics.get": lambda: {"ok": True, **self._diagnostics()},
         }.get(op)
         if handler is None:
             return {"ok": False, "error": "UNKNOWN_OPERATION"}
         return handler()
+
+    def _backup(self) -> dict:
+        """Create a backup inside backups/; the GUI copies it out to the
+        user-chosen path (the service account cannot write user folders,
+        and the GUI must not open the live DB)."""
+        if self.pipeline:
+            self.pipeline.flush()  # include every queued frame
+        from datetime import datetime, timezone
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        name = f"raneen-smdr-backup-{stamp}.sqlite3"
+        path = os.path.join(self.backups_dir, name)
+        manifest = self.db.backup_to(path)
+        return {"ok": True, "filename": name, "path": path,
+                "manifest": manifest}
+
+    def _restore(self, params: dict) -> dict:
+        """Restore a candidate the GUI staged in staging/ (basename only,
+        no path traversal). Validation/rollback live in backup.py."""
+        name = os.path.basename(params.get("filename") or "")
+        if not name or name != (params.get("filename") or ""):
+            return {"ok": False, "error": "INVALID_FILENAME"}
+        path = os.path.join(self.staging_dir, name)
+        if not os.path.isfile(path):
+            return {"ok": False, "error": "FILE_NOT_FOUND"}
+        from .backup import restore_database
+        with self._lock:
+            ok, message = restore_database(self, path)
+        try:
+            os.remove(path)
+            manifest = path + ".manifest.json"
+            if os.path.exists(manifest):
+                os.remove(manifest)
+        except OSError:
+            pass
+        return {"ok": ok, **({} if ok else {"error": message})}
 
     @staticmethod
     def _wrap_error(error: str | None) -> dict:
@@ -231,8 +285,12 @@ class ServiceCore:
             "mode": self.config.get("mode"), "port": self.config.get("port"),
             "pbx_ip": self.config.get("pbx_ip"),
             "frames_received": stats.frames_received if stats else 0,
-            "accepted": stats.accepted if stats else 0,
-            "quarantined": stats.quarantined if stats else 0,
+            "accepted": (self.pipeline.counters["accepted"]
+                         if self.pipeline else 0),
+            "quarantined": (self.pipeline.counters["quarantined"]
+                            if self.pipeline else 0),
+            "queue_depth": (self.pipeline._queue.qsize()
+                            if self.pipeline else 0),
             "rejected_source": stats.rejected_source if stats else 0,
             "last_received_utc": db_stats["last_received_utc"],
             "last_error": stats.last_error if stats else None,

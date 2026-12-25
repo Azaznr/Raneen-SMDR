@@ -16,12 +16,15 @@ Excel/PDF/print reports. Arabic RTL and English LTR, light/dark.
 
 ## Status (version honesty)
 
-Target product version is **1.0.0**. This tree is **0.9.0
-pre-release**: core, UI, tests, and packaging scripts are implemented
-and tested on Linux (Qt offscreen), but the Windows installer build,
-code signing, clean-Windows install, and live Avaya UAT gates have not
-yet been passed. Do not publish as a public release until
-`RELEASE_CHECKLIST.md` is fully evidenced.
+Target product version is **1.0.0**. This tree is **0.9.1-rc.1
+(Release Candidate, pre-release)**: core, UI, tests, and packaging are
+implemented and tested on Linux (Qt offscreen), and the Windows CI
+workflow in `docs/build-windows-workflow.yml` is finalized for the
+owner to commit as `.github/workflows/build-windows.yml`. The Windows
+installer build, code signing, clean-Windows install, and live Avaya
+UAT gates have **not** yet been passed (Not Verified). Do not publish
+as a public release until `RELEASE_CHECKLIST.md` is fully evidenced.
+Field-trial steps: `AVAYA_LIVE_UAT.md`; notes: `RELEASE_NOTES.md`.
 
 ## Development
 

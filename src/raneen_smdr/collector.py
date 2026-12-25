@@ -205,7 +205,9 @@ class Collector:
             self.stats.state = "degraded"
             self.stats.last_error = f"INGEST_FAILED: {type(exc).__name__}"
             return
-        if state == "accepted":
+        if state == "queued":
+            pass  # accepted/quarantined counted by the pipeline worker
+        elif state == "accepted":
             self.stats.accepted += 1
         elif state == "suspected_repeat":
             self.stats.suspected_repeat += 1
