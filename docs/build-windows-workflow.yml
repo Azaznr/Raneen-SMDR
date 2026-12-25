@@ -1,0 +1,61 @@
+# Owner: commit this file as .github/workflows/build-windows.yml
+# (the Muse GitHub App cannot push workflow files).
+name: Build Raneen SMDR Windows Package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, develop, "feature/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Download source zipball of this exact commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/zipball/${{ github.sha }}" -Headers $headers -OutFile source.zip
+          Expand-Archive source.zip -DestinationPath src-extract
+          $inner = Get-ChildItem src-extract | Select-Object -First 1
+          Move-Item "$($inner.FullName)\*" . -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install pinned dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock pywin32 tzdata pyinstaller pytest
+          python -m pip install -e .
+      - name: Test
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest tests -q
+      - name: Build executables (PyInstaller onedir)
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm packaging/ui.spec
+          python -m PyInstaller --noconfirm packaging/service.spec
+          python -m PyInstaller --noconfirm packaging/admin.spec
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
+      - name: Checksum (sign BEFORE this step on release builds)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist-release\*.exe | Select-Object -First 1
+          python scripts\checksum.py $exe.FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RaneenSMDR-windows-${{ github.ref_name }}
+          path: dist-release/*

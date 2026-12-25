@@ -1,0 +1,189 @@
+"""Local IPC: length-prefixed JSON (uint32 LE), protocol v1.
+
+Windows: named pipe ``\\\\.\\pipe\\RaneenSMDR`` via pywin32 with a local
+ACL (service SID + RaneenSMDRUsers + SYSTEM/Admins) — applied by the
+installer/service host. Non-Windows dev/test fallback: loopback TCP on
+an ephemeral port, never a network management interface in production.
+Requests are capped at 1 MiB; errors never carry stack traces or data.
+"""
+from __future__ import annotations
+
+import json
+import socket
+import struct
+import sys
+import threading
+import uuid
+
+MAX_REQUEST = 1024 * 1024
+PIPE_NAME = r"\\.\pipe\RaneenSMDR"
+_HEADER = struct.Struct("<I")
+
+
+def encode_message(obj: dict) -> bytes:
+    body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    return _HEADER.pack(len(body)) + body
+
+
+def read_message(recv_exact) -> dict | None:
+    header = recv_exact(_HEADER.size)
+    if len(header) < _HEADER.size:
+        return None
+    (length,) = _HEADER.unpack(header)
+    if length > MAX_REQUEST:
+        raise ValueError("REQUEST_TOO_LARGE")
+    body = recv_exact(length)
+    if len(body) < length:
+        return None
+    return json.loads(body.decode("utf-8"))
+
+
+class IpcServer:
+    """Threaded loopback server (dev/test + fallback transport)."""
+
+    def __init__(self, core, host: str = "127.0.0.1", port: int = 0):
+        self.core, self.host, self.port = core, host, port
+        self._stop = threading.Event()
+        self._server: socket.socket | None = None
+
+    def start(self) -> int:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind((self.host, self.port))
+        srv.listen(8)
+        srv.settimeout(0.5)
+        self._server, self.port = srv, srv.getsockname()[1]
+        threading.Thread(target=self._loop, daemon=True).start()
+        return self.port
+
+    def stop(self):
+        self._stop.set()
+        if self._server:
+            self._server.close()
+
+    def _loop(self):
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._server.accept()
+            except (socket.timeout, OSError):
+                continue
+            threading.Thread(target=self._handle, args=(conn,),
+                             daemon=True).start()
+
+    def _handle(self, conn: socket.socket):
+        def recv_exact(n: int) -> bytes:
+            data = b""
+            while len(data) < n:
+                chunk = conn.recv(n - len(data))
+                if not chunk:
+                    break
+                data += chunk
+            return data
+        try:
+            while True:
+                try:
+                    request = read_message(recv_exact)
+                except (ValueError, json.JSONDecodeError):
+                    conn.sendall(encode_message(
+                        {"ok": False, "error": "INVALID_INPUT"}))
+                    return
+                if request is None:
+                    return
+                if request.get("protocol", 1) != 1:
+                    response = {"ok": False, "error": "INCOMPATIBLE_VERSION"}
+                else:
+                    try:
+                        response = self.core.handle(
+                            request.get("op", ""), request.get("params") or {},
+                            request.get("token"))
+                    except Exception:
+                        response = {"ok": False, "error": "INTERNAL_ERROR"}
+                response["request_id"] = request.get("request_id")
+                conn.sendall(encode_message(response))
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+
+class IpcClient:
+    def __init__(self, host: str = "127.0.0.1", port: int = 0, timeout=10.0):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.token: str | None = None
+        self._sock: socket.socket | None = None
+        self._lock = threading.Lock()
+
+    def connect(self):
+        self._sock = socket.create_connection((self.host, self.port),
+                                              timeout=self.timeout)
+        return self
+
+    def close(self):
+        if self._sock:
+            self._sock.close()
+            self._sock = None
+
+    def call(self, op: str, params: dict | None = None) -> dict:
+        with self._lock:
+            if self._sock is None:
+                self.connect()
+            request = {"protocol": 1, "request_id": uuid.uuid4().hex,
+                       "op": op, "params": params or {}, "token": self.token}
+            self._sock.sendall(encode_message(request))
+
+            def recv_exact(n: int) -> bytes:
+                data = b""
+                while len(data) < n:
+                    chunk = self._sock.recv(n - len(data))
+                    if not chunk:
+                        break
+                    data += chunk
+                return data
+            response = read_message(recv_exact)
+            if response is None:
+                raise ConnectionError("SERVICE_UNAVAILABLE")
+            if op == "auth.login" and response.get("ok"):
+                self.token = response["token"]
+            if op == "auth.logout":
+                self.token = None
+            return response
+
+
+def serve_named_pipe(core):  # pragma: no cover - Windows only
+    """Windows named-pipe server loop (pywin32). Local-only by design:
+    PIPE_REJECT_REMOTE_CLIENTS. ACL hardening is applied via the
+    security descriptor built by the service host/installer."""
+    if sys.platform != "win32":
+        raise RuntimeError("named pipe IPC is Windows-only")
+    import win32file
+    import win32pipe
+    import pywintypes
+    while True:
+        pipe = win32pipe.CreateNamedPipe(
+            PIPE_NAME,
+            win32pipe.PIPE_ACCESS_DUPLEX,
+            win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_READMODE_BYTE
+            | win32pipe.PIPE_WAIT | 0x00000008,  # PIPE_REJECT_REMOTE_CLIENTS
+            win32pipe.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, None)
+        try:
+            win32pipe.ConnectNamedPipe(pipe, None)
+            header = win32file.ReadFile(pipe, _HEADER.size)[1]
+            (length,) = _HEADER.unpack(header)
+            if length > MAX_REQUEST:
+                raise ValueError("REQUEST_TOO_LARGE")
+            body = b""
+            while len(body) < length:
+                body += win32file.ReadFile(pipe, length - len(body))[1]
+            request = json.loads(body.decode("utf-8"))
+            response = core.handle(request.get("op", ""),
+                                   request.get("params") or {},
+                                   request.get("token"))
+            response["request_id"] = request.get("request_id")
+            win32file.WriteFile(pipe, encode_message(response))
+        except (pywintypes.error, ValueError, json.JSONDecodeError):
+            pass
+        finally:
+            try:
+                win32file.CloseHandle(pipe)
+            except Exception:
+                pass
