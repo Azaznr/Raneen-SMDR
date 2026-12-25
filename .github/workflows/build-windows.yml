@@ -1,6 +1,6 @@
 # Owner: commit this file as .github/workflows/build-windows.yml
 # (the Muse GitHub App cannot push workflow files).
-# Builds Raneen SMDR v0.9.1-rc.2 (pre-release) on Windows x64:
+# Builds Raneen SMDR v0.9.1-rc.3 (pre-release) on Windows x64:
 # tests (fail-stop) -> PyInstaller UI+service+admin -> Inno Setup
 # installer -> silent install/service/UI smoke -> uninstall smoke
 # (data preserved) -> SHA-256 -> artifacts.
@@ -45,6 +45,10 @@ jobs:
           python -m pip install pywin32 tzdata "pyinstaller==6.11.1" "pytest==9.2.0"
           python -m pip install -e . --no-deps
           python -m pip list
+          # Fail-stop: the UI exe must bundle PySide6. A build env
+          # without it previously shipped an exe crashing with
+          # "No module named 'PySide6'" (0.9.1-rc.2).
+          python -c "import PySide6; from PySide6.QtWidgets import QApplication; print('PySide6', PySide6.__version__)" 
 
       - name: Test (mandatory, fail-stop)
         shell: pwsh
@@ -56,13 +60,16 @@ jobs:
       - name: Build executables (PyInstaller onedir)
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm packaging\ui.spec
-          python -m PyInstaller --noconfirm packaging\service.spec
-          python -m PyInstaller --noconfirm packaging\admin.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\ui.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\service.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\admin.spec
           foreach ($exe in "dist\RaneenSMDR\RaneenSMDR.exe",
                            "dist\RaneenSMDRCollector\RaneenSMDRCollector.exe",
                            "dist\RaneenSMDRAdmin\RaneenSMDRAdmin.exe") {
             if (-not (Test-Path $exe)) { throw "missing $exe" }
+          }
+          if (-not (Test-Path "dist\RaneenSMDR\_internal\PySide6")) {
+            throw "PySide6 not bundled in dist\RaneenSMDR\_internal"
           }
 
       - name: Smoke - frozen UI exe entry point (relative-import guard)
@@ -76,6 +83,20 @@ jobs:
           # passed because the dialog kept the process alive. Run
           # the frozen exe through a real command (simulator to a
           # loopback listener) and require a clean exit 0 in time.
+          # Qt bundling guard: ui-check imports PySide6 + the UI
+          # module and exits 0 without showing a window. The
+          # simulator command below never imports Qt, so alone it
+          # cannot catch a missing-PySide6 bundle.
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $q = Start-Process "dist\RaneenSMDR\RaneenSMDR.exe" `
+            -ArgumentList "ui-check" -PassThru
+          if (-not $q.WaitForExit(60000)) {
+            Stop-Process -Id $q.Id -Force
+            throw "frozen UI exe ui-check did not exit (error dialog?)"
+          }
+          if ($q.ExitCode -ne 0) {
+            throw "frozen UI exe ui-check exit $($q.ExitCode) (PySide6 missing?)"
+          }
           $listener = [System.Net.Sockets.TcpListener]::new(
             [System.Net.IPAddress]::Loopback, 0)
           $listener.Start()
