@@ -60,9 +60,9 @@ jobs:
       - name: Build executables (PyInstaller onedir)
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm packaging\ui.spec
-          python -m PyInstaller --noconfirm packaging\service.spec
-          python -m PyInstaller --noconfirm packaging\admin.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\ui.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\service.spec
+          python -m PyInstaller --noconfirm --distpath dist --workpath build packaging\admin.spec
           foreach ($exe in "dist\RaneenSMDR\RaneenSMDR.exe",
                            "dist\RaneenSMDRCollector\RaneenSMDRCollector.exe",
                            "dist\RaneenSMDRAdmin\RaneenSMDRAdmin.exe") {
