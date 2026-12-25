@@ -1,4 +1,4 @@
-# Raneen SMDR v0.9.1-rc.1 — Release Notes (Pre-release)
+# Raneen SMDR v0.9.1-rc.2 — Release Notes (Pre-release)
 
 **Status: Release Candidate for field trial. Not a public stable
 release.** Unsigned unless the release runner signs it; SmartScreen
@@ -14,7 +14,7 @@ Independent of Raneen Hub and TarmizCore; no activation, no telemetry,
 no internet needed. One row = one SMDR record/leg, never unique calls.
 
 ## Install
-Run `RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe` as administrator. It installs
+Run `RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe` as administrator. It installs
 the UI, the `RaneenSMDRCollector` Windows service (LocalService,
 auto-start, recovery restarts), a local `RaneenSMDRUsers` group, a
 private/domain firewall rule for the collector program, and data under

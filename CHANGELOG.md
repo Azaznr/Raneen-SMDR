@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.9.1-rc.1 — Release Candidate (pre-release, not public-ready)
+## Unreleased — frozen-exe startup crash fix
+- Fixed installed `RaneenSMDR.exe` crashing at startup with
+  `ImportError: attempted relative import with no known parent
+  package` (owner screenshot after installing 0.9.1-rc.2).
+  Root cause: `packaging/ui.spec` pointed PyInstaller at the package
+  module `src/raneen_smdr/__main__.py`, which PyInstaller runs as a
+  top-level `__main__` with no parent package. The UI now enters
+  through the top-level absolute-import launcher
+  `scripts/ui_entry.py`, like the service and admin tools already
+  did; `raneen_smdr/__main__.py` also uses absolute imports as
+  defense in depth. All three specs audited and annotated.
+- Regression tests `tests/test_frozen_entry.py` simulate the frozen
+  invocation (launcher executed as a top-level script, no parent
+  package) for every spec.
+- Windows CI smoke hardened: frozen UI exe must run a real command
+  and exit 0, and the installed UI must show a real main window --
+  a PyInstaller error dialog keeps the process alive and previously
+  passed the "still running" check. Windows rebuild/reinstall of
+  this fix is Not Verified until CI runs and the owner retests.
+
+## 0.9.1-rc.2 — Release Candidate (pre-release, not public-ready)
 - GUI connects to the collector service over the named pipe with a
   restricted DACL; no direct ProgramData/SQLite access, no second
   collector. Service-unavailable state is shown honestly.
@@ -12,7 +32,7 @@
 - Ingestion group-commit + WAL NORMAL/checkpoint-after-sync:
   production ingest 38 -> 205 records/s on the slow VM disk.
 - Windows CI workflow finalized: fail-stop tests, PyInstaller,
-  Inno Setup installer `RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe`,
+  Inno Setup installer `RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe`,
   silent install/service/UI/uninstall smoke, SHA-256, artifacts.
   Build success Not Verified until the workflow runs on GitHub.
 - 24 automated tests; 1M-record benchmark measured (see

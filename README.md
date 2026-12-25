@@ -16,7 +16,7 @@ Excel/PDF/print reports. Arabic RTL and English LTR, light/dark.
 
 ## Status (version honesty)
 
-Target product version is **1.0.0**. This tree is **0.9.1-rc.1
+Target product version is **1.0.0**. This tree is **0.9.1-rc.2
 (Release Candidate, pre-release)**: core, UI, tests, and packaging are
 implemented and tested on Linux (Qt offscreen), and the Windows CI
 workflow in `docs/build-windows-workflow.yml` is finalized for the

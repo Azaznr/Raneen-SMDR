@@ -251,13 +251,13 @@ def test_version_consistency_rc():
     import pathlib
     root = pathlib.Path(__file__).parent.parent
     from raneen_smdr import VERSION
-    assert VERSION == "0.9.1-rc.1"
+    assert VERSION == "0.9.1-rc.2"
     installer = (root / "packaging" / "installer.iss").read_text()
-    assert '#define AppVersion "0.9.1-rc.1"' in installer
+    assert '#define AppVersion "0.9.1-rc.2"' in installer
     assert "RaneenSMDR-Setup-v{#AppVersion}-x64" in installer
     workflow = (root / "docs" / "build-windows-workflow.yml").read_text()
-    assert "RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe" in workflow
+    assert "RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe" in workflow
     assert "zipball/${{ github.sha }}" in workflow
     assert "name: RaneenSMDR-windows-rc" in workflow  # no slash in name
     pyproject = (root / "pyproject.toml").read_text()
-    assert 'version = "0.9.1rc1"' in pyproject
+    assert 'version = "0.9.1rc2"' in pyproject

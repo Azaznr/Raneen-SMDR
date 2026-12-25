@@ -1,5 +1,5 @@
 # ADR-013 Ingestion group-commit + WAL NORMAL
-Status: accepted (0.9.1-rc.1).
+Status: accepted (0.9.1-rc.2).
 
 Measured on a real disk (26 ms/fsync VM): per-record spool fsync +
 SQLite synchronous=FULL + per-record checkpoint fsync = 38-52

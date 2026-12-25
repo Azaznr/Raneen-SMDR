@@ -1,11 +1,11 @@
 ; Raneen SMDR installer (Inno Setup 6). Build on Windows x64 with ISCC.
-; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe containing
+; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe containing
 ; UI + collector service + admin tool. Data lives in ProgramData and is
 ; preserved on upgrade and on uninstall by default (silent uninstall
 ; never deletes data). RC builds are unsigned pre-releases unless the
 ; release runner signs them; unsigned = internal/field trial only.
 #define AppName "Raneen SMDR"
-#define AppVersion "0.9.1-rc.1"
+#define AppVersion "0.9.1-rc.2"
 #define ServiceName "RaneenSMDRCollector"
 #define UsersGroup "RaneenSMDRUsers"
 

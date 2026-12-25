@@ -1,4 +1,7 @@
 # PyInstaller onedir spec: collector Windows service. Build on Windows.
+# Entry is a top-level launcher in scripts/ (absolute imports
+# only); never point Analysis at a package module, which
+# PyInstaller runs as __main__ with no parent package.
 import os
 from PyInstaller.utils.hooks import collect_data_files
 ROOT = os.path.dirname(SPECPATH)

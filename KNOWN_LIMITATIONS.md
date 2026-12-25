@@ -1,4 +1,4 @@
-# Known Limitations — 0.9.1-rc.1 (Release Candidate)
+# Known Limitations — 0.9.1-rc.2 (Release Candidate)
 
 - Not public-ready: Windows CI build (workflow finalized, not yet
   run green), clean-Windows install,

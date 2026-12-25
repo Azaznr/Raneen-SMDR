@@ -1,11 +1,11 @@
 # Raneen SMDR — اختبار القبول على Avaya حي (Live UAT)
 
-نسخة: v0.9.1-rc.1 (تجريبية). الهدف: إثبات الاستقبال من Avaya IP Office
+نسخة: v0.9.1-rc.2 (تجريبية). الهدف: إثبات الاستقبال من Avaya IP Office
 حقيقي قبل أي إصدار عام. لا حاجة لأوامر PowerShell في الخطوات العادية.
 
 ## قبل البدء
 - [ ] جهاز Windows x64 نظيف (بدون Python) على نفس شبكة السنترال.
-- [ ] ملف `RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe` وبصمته `.sha256` متطابقة.
+- [ ] ملف `RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe` وبصمته `.sha256` متطابقة.
 - [ ] معرفة: IP السنترال، IP جهاز Windows، تحويلتين للتجربة، رقم خارجي.
 - [ ] في IP Office Manager: ‏System ← SMDR: ‏Output = SMDR Only،
       IP = عنوان جهاز Windows، Port = 9000 (أو المنفذ المختار)، ثم Merge.

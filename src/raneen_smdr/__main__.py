@@ -1,4 +1,11 @@
-"""Entry points: ui | collector | admin-reset | simulator."""
+"""Entry points: ui | collector | admin-reset | simulator.
+
+Imports here are absolute (``raneen_smdr.*``), not relative, as
+defense in depth: this module must never crash with "attempted
+relative import with no known parent package" if it is ever run
+as a top-level script. The frozen exes still enter through the
+launcher scripts in ``scripts/`` (see scripts/ui_entry.py).
+"""
 from __future__ import annotations
 
 import argparse
@@ -17,19 +24,19 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=10)
     args = parser.parse_args(argv)
 
-    from .windows_service import default_data_dir
+    from raneen_smdr.windows_service import default_data_dir
     data_dir = args.data_dir or default_data_dir()
 
     if args.command == "collector":
-        from .windows_service import run_console
+        from raneen_smdr.windows_service import run_console
         run_console(data_dir)
         return 0
     if args.command == "service":
-        from .windows_service import service_main
+        from raneen_smdr.windows_service import service_main
         service_main()
         return 0
     if args.command == "simulator":
-        from .simulator import sample_records, send_records
+        from raneen_smdr.simulator import sample_records, send_records
         send_records(args.host, args.port, sample_records(args.count))
         print(f"sent {args.count} synthetic SMDR records to "
               f"{args.host}:{args.port}")
@@ -37,7 +44,7 @@ def main(argv=None) -> int:
     if args.command == "admin-reset":
         # Local recovery; on Windows this tool is installed for OS admins
         # only (Program Files ACL + elevation). Never exposed via IPC.
-        from .service_core import ServiceCore
+        from raneen_smdr.service_core import ServiceCore
         core = ServiceCore(data_dir)
         username = input("Username: ").strip()
         import getpass
@@ -55,7 +62,7 @@ def main(argv=None) -> int:
     # explicit --data-dir trial directory.
     os.environ.setdefault("QT_QPA_PLATFORM", "")
     from PySide6.QtWidgets import QApplication
-    from .ui.main_window import LocalBackend, MainWindow, PipeBackend
+    from raneen_smdr.ui.main_window import LocalBackend, MainWindow, PipeBackend
     app = QApplication(sys.argv)
     app.setApplicationName("Raneen SMDR")
     if sys.platform == "win32" and not args.data_dir:
@@ -72,7 +79,7 @@ def main(argv=None) -> int:
                             appearance=health.get("appearance", "system"))
         window.show()
         return app.exec()
-    from .service_core import ServiceCore
+    from raneen_smdr.service_core import ServiceCore
     core = ServiceCore(data_dir)
     core.start()
     config = core.config

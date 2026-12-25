@@ -1,4 +1,7 @@
 # PyInstaller onedir spec: OS-admin account reset tool. Build on Windows.
+# Entry is a top-level launcher in scripts/ (absolute imports
+# only); never point Analysis at a package module, which
+# PyInstaller runs as __main__ with no parent package.
 import os
 ROOT = os.path.dirname(SPECPATH)
 a = Analysis([os.path.join(ROOT, "scripts", "admin_entry.py")],
