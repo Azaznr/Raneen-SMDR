@@ -53,7 +53,10 @@ def test_framer_partial_and_multi():
 def test_ingest_query_summary_dedup(core):
     port = configured(core)
     send_records("127.0.0.1", port, sample_records(9, BASE), fragment=17)
-    time.sleep(0.5)
+    for _ in range(100):
+        if core.db.stats()["legs"] >= 9:
+            break
+        time.sleep(0.1)
     token = core.handle("auth.login", {"username": "admin",
                                        "password": "correct horse battery"},
                         None)["token"]
@@ -71,7 +74,10 @@ def test_ingest_query_summary_dedup(core):
     assert by_phone["total"] == 3
     # Byte-identical repeat: kept, flagged, never silently deleted.
     send_records("127.0.0.1", port, [sample_records(1, BASE)[0]])
-    time.sleep(0.4)
+    for _ in range(100):
+        if core.db.stats()["legs"] >= 10:
+            break
+        time.sleep(0.1)
     stats = core.db.stats()
     assert stats["legs"] == 10 and stats["suspected_repeat"] == 1
 
