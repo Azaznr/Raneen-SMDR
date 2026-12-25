@@ -1,6 +1,6 @@
 # Owner: commit this file as .github/workflows/build-windows.yml
 # (the Muse GitHub App cannot push workflow files).
-# Builds Raneen SMDR v0.9.1-rc.1 (pre-release) on Windows x64:
+# Builds Raneen SMDR v0.9.1-rc.2 (pre-release) on Windows x64:
 # tests (fail-stop) -> PyInstaller UI+service+admin -> Inno Setup
 # installer -> silent install/service/UI smoke -> uninstall smoke
 # (data preserved) -> SHA-256 -> artifacts.
@@ -65,18 +65,48 @@ jobs:
             if (-not (Test-Path $exe)) { throw "missing $exe" }
           }
 
+      - name: Smoke - frozen UI exe entry point (relative-import guard)
+        shell: pwsh
+        run: |
+          # Regression guard for the 0.9.1-rc.2 crash: the UI spec
+          # pointed at the package __main__.py, which PyInstaller runs
+          # as top-level __main__ with no parent package, so its
+          # relative imports raised ImportError behind an error
+          # dialog -- and a plain "process still running" check
+          # passed because the dialog kept the process alive. Run
+          # the frozen exe through a real command (simulator to a
+          # loopback listener) and require a clean exit 0 in time.
+          $listener = [System.Net.Sockets.TcpListener]::new(
+            [System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          $port = $listener.LocalEndpoint.Port
+          try {
+            $p = Start-Process "dist\RaneenSMDR\RaneenSMDR.exe" `
+              -ArgumentList "simulator","--host","127.0.0.1",`
+                "--port","$port","--count","1" -PassThru
+            if (-not $p.WaitForExit(30000)) {
+              Stop-Process -Id $p.Id -Force
+              throw "frozen UI exe did not exit (error dialog?)"
+            }
+            if ($p.ExitCode -ne 0) {
+              throw "frozen UI exe exit $($p.ExitCode)"
+            }
+          } finally { $listener.Stop() }
+
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
-          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe"
+          $setup = (Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | Select-Object -First 1).FullName
+          if (-not $setup) { throw "installer not produced in dist-release" }
           if (-not (Test-Path $setup)) { throw "installer not produced: $setup" }
 
       - name: Smoke - silent install, service, UI launch
         shell: pwsh
         run: |
-          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe"
+          $setup = (Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | Select-Object -First 1).FullName
+          if (-not $setup) { throw "installer not produced in dist-release" }
           $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $svc = Get-Service RaneenSMDRCollector -ErrorAction Stop
@@ -87,6 +117,13 @@ jobs:
           $ui = Start-Process "C:\Program Files\Raneen\SMDR\ui\RaneenSMDR.exe" -PassThru
           Start-Sleep -Seconds 15
           if ($ui.HasExited) { throw "UI exited early with $($ui.ExitCode)" }
+          # A PyInstaller unhandled-exception dialog also keeps the
+          # process alive; require a real main window, not just a
+          # live process (0.9.1-rc.2 crash slipped past this check).
+          $ui.Refresh()
+          if ($ui.MainWindowHandle -eq 0) {
+            throw "UI has no main window (startup crash dialog?)"
+          }
           Stop-Process -Id $ui.Id -Force
           if (-not (Test-Path "C:\ProgramData\Raneen\SMDR")) { throw "ProgramData dir missing" }
 
@@ -107,7 +144,7 @@ jobs:
       - name: Checksum (sign BEFORE this step on release builds)
         shell: pwsh
         run: |
-          python scripts\checksum.py dist-release\RaneenSMDR-Setup-v0.9.1-rc.1-x64.exe
+          Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | ForEach-Object { python scripts\checksum.py $_.FullName }
           Copy-Item TEST_REPORT.md, PERFORMANCE_REPORT.md, KNOWN_LIMITATIONS.md, RELEASE_NOTES.md, AVAYA_LIVE_UAT.md dist-release\
 
       - uses: actions/upload-artifact@v4
