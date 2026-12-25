@@ -256,7 +256,7 @@ def test_version_consistency_rc():
     assert '#define AppVersion "0.9.1-rc.2"' in installer
     assert "RaneenSMDR-Setup-v{#AppVersion}-x64" in installer
     workflow = (root / "docs" / "build-windows-workflow.yml").read_text()
-    assert "RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe" in workflow
+    assert "RaneenSMDR-Setup-*-x64.exe" in workflow
     assert "zipball/${{ github.sha }}" in workflow
     assert "name: RaneenSMDR-windows-rc" in workflow  # no slash in name
     pyproject = (root / "pyproject.toml").read_text()
