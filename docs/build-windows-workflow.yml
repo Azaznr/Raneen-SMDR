@@ -98,13 +98,15 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
-          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe"
+          $setup = (Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | Select-Object -First 1).FullName
+          if (-not $setup) { throw "installer not produced in dist-release" }
           if (-not (Test-Path $setup)) { throw "installer not produced: $setup" }
 
       - name: Smoke - silent install, service, UI launch
         shell: pwsh
         run: |
-          $setup = "dist-release\RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe"
+          $setup = (Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | Select-Object -First 1).FullName
+          if (-not $setup) { throw "installer not produced in dist-release" }
           $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
           $svc = Get-Service RaneenSMDRCollector -ErrorAction Stop
@@ -142,7 +144,7 @@ jobs:
       - name: Checksum (sign BEFORE this step on release builds)
         shell: pwsh
         run: |
-          python scripts\checksum.py dist-release\RaneenSMDR-Setup-v0.9.1-rc.2-x64.exe
+          Get-ChildItem dist-release\RaneenSMDR-Setup-*-x64.exe | ForEach-Object { python scripts\checksum.py $_.FullName }
           Copy-Item TEST_REPORT.md, PERFORMANCE_REPORT.md, KNOWN_LIMITATIONS.md, RELEASE_NOTES.md, AVAYA_LIVE_UAT.md dist-release\
 
       - uses: actions/upload-artifact@v4
