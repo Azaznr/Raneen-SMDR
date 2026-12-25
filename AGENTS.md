@@ -14,3 +14,8 @@
 - Version honesty: no public-ready 1.0.0 claim without Windows build,
   signing, clean-install, and live Avaya evidence.
 - No customer records, secrets, or real numbers in Git or fixtures.
+- Code quality: desloppify 1.0 baseline in docs/quality/ (strict
+  75.6, objective 84→88.4). Run `desloppify scan --path .` +
+  `desloppify next` on quality branches; never exclude production
+  code or suppress findings to raise scores; .desloppify/ is local
+  state (gitignored). CI gate: docs/quality/code-quality-workflow.yml.

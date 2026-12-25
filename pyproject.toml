@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "raneen-smdr"
-version = "0.9.1rc2"
+version = "0.9.1rc3"
 description = "Raneen SMDR - free local Avaya IP Office SMDR call-log application for Windows"
 requires-python = ">=3.12"
 license = { text = "Proprietary freeware" }

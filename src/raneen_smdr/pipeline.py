@@ -16,7 +16,8 @@ import shutil
 import threading
 import os
 
-from .db import Database, utc_now
+from .db import Database
+from .timeutil import utc_now
 from .parser import PARSER_VERSION, PROFILE, ParseResult, parse_record
 from .spool import Spool
 
@@ -50,12 +51,13 @@ class Pipeline:
         self._queue.put((payload, utc_now(), force_quarantine, None))
         return "queued"
 
-    def flush(self):
+    def flush(self, timeout: float = 60.0) -> bool:
         """Wait until every queued frame is spooled, ingested, and the
-        checkpoint is current (graceful shutdown / tests)."""
+        checkpoint is current. Returns False on timeout instead of
+        silently pretending the commit completed."""
         done = threading.Event()
         self._queue.put((None, None, False, done))
-        done.wait(timeout=60)
+        return done.wait(timeout=timeout)
 
     def close(self):
         self.flush()
@@ -69,8 +71,12 @@ class Pipeline:
                 return
             batch, barriers = [], []
             item = first
+            stop_after_batch = False
             while True:
                 if item is None:
+                    # Close sentinel consumed mid-batch: finish this
+                    # batch, then exit instead of looping forever.
+                    stop_after_batch = True
                     break
                 payload, received, force_q, barrier = item
                 if barrier is not None:
@@ -96,6 +102,8 @@ class Pipeline:
             finally:
                 for barrier in barriers:
                     barrier.set()
+            if stop_after_batch:
+                return
 
     def _commit_batch(self, batch):
         with self._process_lock:
@@ -107,7 +115,7 @@ class Pipeline:
             self.spool.sync()  # one fsync makes the whole batch durable
             for spool_uuid, received, payload, force_q in entries:
                 state = self._process(spool_uuid, received, payload,
-                                      force_q, advance_checkpoint=False)
+                                      force_q)
                 if state in self.counters:
                     self.counters[state] += 1
                 if state == "suspected_repeat":
@@ -124,8 +132,8 @@ class Pipeline:
         self._since_checkpoint = 0
         self.spool.compact_if_drained()
 
-    def _process(self, spool_uuid, received, payload, force_quarantine,
-                 advance_checkpoint: bool) -> str:
+    def _process(self, spool_uuid, received, payload,
+                 force_quarantine) -> str:
         if force_quarantine:
             result = ParseResult(None, "TRUNCATED_OR_OVERSIZED_FRAME")
         else:
@@ -133,8 +141,6 @@ class Pipeline:
         outcome = self.db.ingest_frame(
             self.source_id, self.session_id, spool_uuid, received, payload,
             result, PARSER_VERSION, PROFILE)
-        if advance_checkpoint:
-            self.spool.set_checkpoint(self.spool.size())
         return outcome["state"]
 
     def replay_pending(self) -> int:
@@ -145,8 +151,7 @@ class Pipeline:
             last_offset = offset
             for next_offset, spool_uuid, received, payload in \
                     self.spool.read_from(offset):
-                self._process(spool_uuid, received, payload, False,
-                              advance_checkpoint=False)
+                self._process(spool_uuid, received, payload, False)
                 last_offset = next_offset
                 count += 1
             if count:

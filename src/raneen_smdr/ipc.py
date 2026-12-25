@@ -9,6 +9,7 @@ Requests are capped at 1 MiB; errors never carry stack traces or data.
 from __future__ import annotations
 
 import json
+import logging
 import socket
 import struct
 import sys
@@ -18,6 +19,7 @@ import uuid
 MAX_REQUEST = 1024 * 1024
 PIPE_NAME = r"\\.\pipe\RaneenSMDR"
 _HEADER = struct.Struct("<I")
+log = logging.getLogger(__name__)
 
 
 def encode_message(obj: dict) -> bytes:
@@ -35,7 +37,13 @@ def read_message(recv_exact) -> dict | None:
     body = recv_exact(length)
     if len(body) < length:
         return None
-    return json.loads(body.decode("utf-8"))
+    message = json.loads(body.decode("utf-8"))
+    if not isinstance(message, dict):
+        raise ValueError("INVALID_INPUT: message must be a JSON object")
+    params = message.get("params")
+    if params is not None and not isinstance(params, dict):
+        raise ValueError("INVALID_INPUT: params must be a JSON object")
+    return message
 
 
 class IpcServer:
@@ -97,6 +105,7 @@ class IpcServer:
                             request.get("op", ""), request.get("params") or {},
                             request.get("token"))
                     except Exception:
+                        log.exception("IPC handler failed (loopback)")
                         response = {"ok": False, "error": "INTERNAL_ERROR"}
                 response["request_id"] = request.get("request_id")
                 conn.sendall(encode_message(response))
@@ -222,6 +231,9 @@ def _pipe_security_attributes():  # pragma: no cover - Windows only
         attrs.SECURITY_DESCRIPTOR = descriptor
         return attrs
     except Exception:
+        # Never silent: a default DACL is wider than intended.
+        log.exception("named-pipe DACL setup failed; falling back to "
+                      "default DACL (app-level auth still applies)")
         return None
 
 
@@ -270,6 +282,7 @@ def serve_named_pipe(core):  # pragma: no cover - Windows only
                                            request.get("params") or {},
                                            request.get("token"))
                 except Exception:
+                    log.exception("IPC handler failed (named pipe)")
                     response = {"ok": False, "error": "INTERNAL_ERROR"}
             response["request_id"] = request.get("request_id")
             win32file.WriteFile(pipe, encode_message(response))

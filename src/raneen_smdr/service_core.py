@@ -13,7 +13,8 @@ import threading
 from . import VERSION
 from .auth import AuthService
 from .collector import Collector, test_bind
-from .db import CallFilter, Database, utc_now
+from .db import CallFilter, Database
+from .timeutil import utc_now
 from .pipeline import Pipeline
 from .spool import Spool
 

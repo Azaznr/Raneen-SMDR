@@ -7,7 +7,7 @@ import os
 import shutil
 import sqlite3
 
-from .db import SCHEMA_VERSION
+from .db import SCHEMA_VERSION, Database
 
 
 def validate_backup(path: str) -> tuple[bool, str]:
@@ -16,8 +16,13 @@ def validate_backup(path: str) -> tuple[bool, str]:
     manifest_path = path + ".manifest.json"
     if os.path.isfile(manifest_path):
         try:
-            manifest = json.load(open(manifest_path, encoding="utf-8"))
-            digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+            with open(manifest_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            hasher = hashlib.sha256()
+            with open(path, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    hasher.update(chunk)
+            digest = hasher.hexdigest()
             if manifest.get("sha256") != digest:
                 return False, "CHECKSUM_MISMATCH"
             if manifest.get("schema_version", 0) > SCHEMA_VERSION:
@@ -43,9 +48,9 @@ def validate_backup(path: str) -> tuple[bool, str]:
 
 
 def restore_database(core, path: str) -> tuple[bool, str]:
-    """Stop collector, snapshot current DB, swap atomically, verify,
-    rollback on failure. Pending spool is preserved and replayed only
-    when the source identity still matches (same DB lineage)."""
+    """Stop collector, drain and checkpoint the spool (so replay
+    cannot resurrect records the restored DB does not contain),
+    snapshot current DB, swap, verify, rollback on failure."""
     ok, message = validate_backup(path)
     if not ok:
         return False, message
@@ -69,7 +74,6 @@ def restore_database(core, path: str) -> tuple[bool, str]:
             if os.path.exists(db_path + suffix):
                 os.remove(db_path + suffix)
         shutil.copyfile(path, db_path)
-        from .db import Database
         core.db = Database(db_path)
         if core.db.integrity_check() != "ok":
             raise RuntimeError("integrity check failed after restore")
@@ -87,7 +91,6 @@ def restore_database(core, path: str) -> tuple[bool, str]:
             pass
         if os.path.exists(rollback_path):
             shutil.copyfile(rollback_path, db_path)
-        from .db import Database
         core.db = Database(db_path)
         core.auth.db = core.db
         if core.config.get("configured") and core.config.get("pbx_ip"):

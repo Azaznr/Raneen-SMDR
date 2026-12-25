@@ -9,7 +9,6 @@ launcher scripts in ``scripts/`` (see scripts/ui_entry.py).
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 
 
@@ -17,12 +16,26 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="raneen-smdr")
     parser.add_argument("command", nargs="?", default="ui",
                         choices=["ui", "collector", "admin-reset",
-                                 "simulator", "service"])
+                                 "simulator", "service", "ui-check"])
     parser.add_argument("--data-dir")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9000)
     parser.add_argument("--count", type=int, default=10)
     args = parser.parse_args(argv)
+
+    if args.command == "ui-check":
+        # Frozen-exe smoke target: prove PySide6/Qt and the UI module
+        # are actually bundled. The simulator command never imports
+        # Qt, so it passed CI while the installed UI crashed with
+        # "No module named 'PySide6'" (0.9.1-rc.2 owner screenshot).
+        # CI runs this with QT_QPA_PLATFORM=offscreen and requires
+        # exit 0; no window is shown.
+        from PySide6.QtWidgets import QApplication
+        from raneen_smdr.ui.main_window import MainWindow  # noqa: F401
+        app = QApplication(sys.argv)
+        app.setApplicationName("Raneen SMDR")
+        print("ui-check ok: PySide6 bundled")
+        return 0
 
     from raneen_smdr.windows_service import default_data_dir
     data_dir = args.data_dir or default_data_dir()
@@ -60,7 +73,6 @@ def main(argv=None) -> int:
     # in-process core would collide with it and fail its ACLs).
     # In-process core is only for development: non-Windows, or an
     # explicit --data-dir trial directory.
-    os.environ.setdefault("QT_QPA_PLATFORM", "")
     from PySide6.QtWidgets import QApplication
     from raneen_smdr.ui.main_window import LocalBackend, MainWindow, PipeBackend
     app = QApplication(sys.argv)

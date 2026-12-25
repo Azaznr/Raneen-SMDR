@@ -146,3 +146,42 @@ def test_workflow_has_frozen_entry_smoke():
     workflow = (ROOT / "docs" / "build-windows-workflow.yml").read_text()
     assert "relative-import guard" in workflow
     assert "MainWindowHandle" in workflow
+
+
+def test_ui_spec_bundles_pyside6_explicitly():
+    """0.9.1-rc.2 shipped a UI exe without PySide6: every PySide6
+    import is function-local, and nothing failed when the bundle
+    lacked Qt. The spec must collect_all PySide6, refuse to build
+    when it is not importable, and never exclude it."""
+    spec = (ROOT / "packaging" / "ui.spec").read_text()
+    assert 'collect_all("PySide6")' in spec
+    assert "import PySide6" in spec
+    assert "refusing to produce" in spec
+    assert '"PySide6.QtWidgets"' in spec
+    assert '"PySide6.QtPrintSupport"' in spec
+    excludes = spec.split("excludes=")[1]
+    assert "PySide6" not in excludes
+
+
+def test_ui_check_command_imports_pyside6():
+    """The frozen smoke target must import Qt; the simulator
+    command does not, which is how the missing-PySide6 bundle
+    passed CI."""
+    main = (ROOT / "src" / "raneen_smdr" / "__main__.py").read_text()
+    assert '"ui-check"' in main
+    assert "from PySide6.QtWidgets import QApplication" in main
+    workflow = (ROOT / "docs" / "build-windows-workflow.yml").read_text()
+    assert '"ui-check"' in workflow
+    assert "_internal\\PySide6" in workflow
+    assert "import PySide6" in workflow
+
+
+def test_ui_launcher_ui_check_as_main_script():
+    try:
+        from PySide6.QtWidgets import QApplication  # noqa: F401
+    except ImportError as exc:  # e.g. Linux VM without libEGL
+        import pytest
+        pytest.skip(f"QtWidgets not importable here: {exc}")
+    result = _run_frozen(ROOT / "scripts" / "ui_entry.py", ["ui-check"])
+    assert result.returncode == 0, result.stderr
+    assert "ui-check ok" in result.stdout

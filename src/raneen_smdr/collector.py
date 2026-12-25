@@ -13,9 +13,20 @@ import socket
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import Callable
+
+from .timeutil import utc_now
+
+# on_frame(payload, peer_ip, force_quarantine) -> outcome state string.
+# The callback must durably spool before returning "queued"/"accepted".
+OnFrame = Callable[[bytes, str, bool], str]
 
 MAX_FRAME = 64 * 1024
 MAX_CONNECTIONS = 4
+RECV_CHUNK = 65536
+SOCKET_TIMEOUT_S = 1.0
+CONNECT_TIMEOUT_S = 10
+BACKOFF_MAX_S = 60.0
 
 
 @dataclass
@@ -51,6 +62,12 @@ class Framer:
                 break
             frame = bytes(self.buffer[:idx]).rstrip(b"\r")
             del self.buffer[:idx + 1]
+            if len(frame) > self.max_frame:
+                # Newline-terminated but oversized: quarantine a bounded
+                # sample, never ingest it as a normal record.
+                self.oversized = True
+                self.buffer = bytearray(frame[:self.max_frame])
+                break
             if frame.strip():
                 frames.append(frame)
         return frames
@@ -60,14 +77,17 @@ class Framer:
 
 
 class Collector:
-    """Owns transport only; frames go to ``on_frame(payload, peer_ip)``
-    which must durably spool before returning. ``on_session`` optional."""
+    """Owns transport only; frames go to
+    ``on_frame(payload, peer_ip, force_quarantine)`` which must durably
+    spool before returning an outcome state string."""
 
     def __init__(self, mode: str, pbx_ip: str, port: int,
-                 bind_ip: str = "0.0.0.0", on_frame=None):
-        assert mode in ("receive", "connect")
+                 bind_ip: str = "0.0.0.0",
+                 on_frame: OnFrame | None = None):
+        if mode not in ("receive", "connect"):
+            raise ValueError(f"unknown collector mode: {mode!r}")
         self.mode, self.pbx_ip, self.port, self.bind_ip = mode, pbx_ip, port, bind_ip
-        self.on_frame = on_frame or (lambda payload, peer: "accepted")
+        self.on_frame = on_frame or (lambda payload, peer, force_q=False: "accepted")
         self.stats = CollectorStats()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -100,7 +120,7 @@ class Collector:
             srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             srv.bind((self.bind_ip, self.port))
             srv.listen(8)
-            srv.settimeout(1.0)
+            srv.settimeout(SOCKET_TIMEOUT_S)
             self._server = srv
             self.stats.state = "listening"
             while not self._stop.is_set():
@@ -135,10 +155,10 @@ class Collector:
     def _handle_conn(self, conn: socket.socket, peer_ip: str):
         framer = Framer()
         try:
-            conn.settimeout(1.0)
+            conn.settimeout(SOCKET_TIMEOUT_S)
             while not self._stop.is_set():
                 try:
-                    chunk = conn.recv(65536)
+                    chunk = conn.recv(RECV_CHUNK)
                 except socket.timeout:
                     continue  # idle is normal between calls
                 except OSError:
@@ -170,15 +190,15 @@ class Collector:
             try:
                 self.stats.state = "reconnecting"
                 with socket.create_connection((self.pbx_ip, self.port),
-                                              timeout=10) as conn:
+                                              timeout=CONNECT_TIMEOUT_S) as conn:
                     self.stats.state = "connected"
                     self.stats.connections += 1
                     delay = 1.0
                     framer = Framer()
-                    conn.settimeout(1.0)
+                    conn.settimeout(SOCKET_TIMEOUT_S)
                     while not self._stop.is_set():
                         try:
-                            chunk = conn.recv(65536)
+                            chunk = conn.recv(RECV_CHUNK)
                         except socket.timeout:
                             continue
                         if not chunk:
@@ -194,7 +214,7 @@ class Collector:
                 self.stats.last_error = f"CONNECT_FAILED: {exc.errno or exc}"
             if self._stop.wait(delay):
                 break
-            delay = min(delay * 2, 60.0)  # bounded backoff 1..60s
+            delay = min(delay * 2, BACKOFF_MAX_S)  # bounded backoff 1..60s
 
     def _deliver(self, frame: bytes, peer_ip: str,
                  force_quarantine: bool = False):
@@ -214,7 +234,6 @@ class Collector:
             self.stats.accepted += 1
         else:
             self.stats.quarantined += 1
-        from .db import utc_now
         self.stats.last_received_utc = utc_now()
 
 

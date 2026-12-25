@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+dist/
+dist-release/
+build/
+data-dev/
+*.sqlite3*
+.bench-tmp/
+
+.desloppify/

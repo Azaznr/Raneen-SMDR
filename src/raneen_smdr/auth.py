@@ -14,6 +14,8 @@ import secrets
 import time
 from datetime import datetime, timedelta, timezone
 
+from .timeutil import utc_now
+
 try:
     from argon2 import PasswordHasher
     from argon2.exceptions import VerifyMismatchError
@@ -80,7 +82,6 @@ class AuthService:
             return error
         if self.account_exists():
             return "ACCOUNT_EXISTS"
-        from .db import utc_now
         with self.db._lock, self.db.conn:
             self.db.conn.execute(
                 "INSERT INTO app_account(id,username,password_hash,changed_utc) "
@@ -148,7 +149,6 @@ class AuthService:
             "SELECT password_hash FROM app_account WHERE id=1").fetchone()
         if not verify_password(row[0], current):
             return "INVALID_CREDENTIALS"
-        from .db import utc_now
         with self.db._lock, self.db.conn:
             self.db.conn.execute(
                 "UPDATE app_account SET password_hash=?,changed_utc=? WHERE id=1",
@@ -163,7 +163,6 @@ class AuthService:
         error = validate_password(new_password)
         if error:
             return error
-        from .db import utc_now
         with self.db._lock, self.db.conn:
             self.db.conn.execute(
                 "INSERT INTO app_account(id,username,password_hash,changed_utc) "

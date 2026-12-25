@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.1-rc.3 — frozen UI exe missing PySide6 fix
+- Fixed installed `RaneenSMDR.exe` crashing at startup with
+  `ModuleNotFoundError: No module named 'PySide6'` (owner
+  screenshot after installing 0.9.1-rc.2). All PySide6 imports
+  are function-local and nothing failed when the Windows bundle
+  lacked Qt; the simulator CI smoke never imports Qt, so it
+  passed. `packaging/ui.spec` now `collect_all("PySide6")`,
+  lists the Qt modules as hidden imports, and refuses to build
+  when PySide6 is not importable in the build environment.
+- New `ui-check` command imports PySide6 + the UI module and
+  exits 0 without showing a window; Windows CI runs it against
+  the frozen exe (offscreen), verifies PySide6 after dependency
+  install, and asserts `dist\RaneenSMDR\_internal\PySide6`
+  exists. Windows rebuild/reinstall is Not Verified until CI
+  runs and the owner retests.
+
 ## Unreleased — frozen-exe startup crash fix
 - Fixed installed `RaneenSMDR.exe` crashing at startup with
   `ImportError: attempted relative import with no known parent

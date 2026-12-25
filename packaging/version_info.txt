@@ -3,10 +3,10 @@ VSVersionInfo(
   kids=[StringFileInfo([StringTable('040904B0', [
     StringStruct('CompanyName', 'Raneen'),
     StringStruct('FileDescription', 'Raneen SMDR'),
-    StringStruct('FileVersion', '0.9.1-rc.2'),
+    StringStruct('FileVersion', '0.9.1-rc.3'),
     StringStruct('InternalName', 'RaneenSMDR'),
     StringStruct('LegalCopyright', 'Raneen'),
     StringStruct('OriginalFilename', 'RaneenSMDR.exe'),
     StringStruct('ProductName', 'Raneen SMDR'),
-    StringStruct('ProductVersion', '0.9.1-rc.2')])]),
+    StringStruct('ProductVersion', '0.9.1-rc.3')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])])

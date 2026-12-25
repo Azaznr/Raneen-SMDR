@@ -602,10 +602,14 @@ class MainWindow(QMainWindow):
             self.tr.t("no_data") + " — " + self.tr.t("no_data_hint")
             if self.total == 0 else "")
         state = status.get("state", "unconfigured")
+        # Collector states: listening|connected|reconnecting|degraded|
+        # unconfigured|stopped. 'connected' (connect mode) is healthy.
+        label = {"connected": "connected_state"}.get(state, state)
+        if label not in ('listening', 'connected_state', 'reconnecting',
+                         'degraded', 'unconfigured', 'stopped'):
+            label = 'degraded'
         self.service_badge.setText(
-            f"{self.tr.t('service')}: {self.tr.t(state if state in
-            ('listening','connected_state','reconnecting','degraded',
-             'unconfigured','stopped') else 'degraded')}")
+            f"{self.tr.t('service')}: {self.tr.t(label)}")
         self.status_label.setText(
             f"{self.tr.t('last_received')}: "
             f"{status.get('last_received_utc') or self.tr.t('waiting')}")
@@ -637,7 +641,10 @@ class MainWindow(QMainWindow):
             result = self.backend.call("calls.query", {
                 "filter": self.current_filter(), "page": page,
                 "page_size": 500})
-            rows.extend(result.get("rows", []))
+            page_rows = result.get("rows", [])
+            if not page_rows:
+                break  # total shrank mid-export; never loop forever
+            rows.extend(page_rows)
             page += 1
         summary = self.backend.call(
             "calls.summary", {"filter": self.current_filter()})
@@ -767,8 +774,13 @@ class MainWindow(QMainWindow):
             manifest = result["path"] + ".manifest.json"
             try:
                 shutil.copyfile(manifest, path + ".manifest.json")
-            except OSError:
-                pass
+            except OSError as exc:
+                # Backup without its checksum manifest is not the
+                # verified artifact the user expects; say so.
+                QMessageBox.warning(
+                    self, "Raneen SMDR",
+                    f"backup saved but manifest copy failed: {exc}")
+                return
         QMessageBox.information(self, "Raneen SMDR", self.tr.t("saved"))
 
     def restore(self):

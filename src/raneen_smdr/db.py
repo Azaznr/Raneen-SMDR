@@ -12,7 +12,6 @@ import sqlite3
 import threading
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 
 SCHEMA_VERSION = 1
 
@@ -102,8 +101,8 @@ CREATE INDEX event_time ON events(event_utc);
 MIGRATIONS = {1: _MIGRATION_1}
 
 
-def utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+# Re-exported for backwards compatibility; canonical home is timeutil.
+from .timeutil import utc_now  # noqa: E402,F401
 
 
 @dataclass
