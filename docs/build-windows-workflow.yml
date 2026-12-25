@@ -1,6 +1,6 @@
 # Owner: commit this file as .github/workflows/build-windows.yml
 # (the Muse GitHub App cannot push workflow files).
-# Builds Raneen SMDR v0.9.1-rc.3 (pre-release) on Windows x64:
+# Builds Raneen SMDR v0.9.1-rc.4 (pre-release) on Windows x64:
 # tests (fail-stop) -> PyInstaller UI+service+admin -> Inno Setup
 # installer -> silent install/service/UI smoke -> uninstall smoke
 # (data preserved) -> SHA-256 -> artifacts.
@@ -60,6 +60,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONUTF8: "1"
         run: python -m pytest tests -q
+
+      - name: Generate app icon from brand SVG
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "src"
+          python scripts\make_icon.py
+          if (-not (Test-Path packaging\raneen.ico)) { throw "icon not generated" }
 
       - name: Build executables (PyInstaller onedir)
         shell: pwsh

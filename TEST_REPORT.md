@@ -1,4 +1,4 @@
-# Test Report — 0.9.1-rc.3 (Release Candidate)
+# Test Report — 0.9.1-rc.4 (Release Candidate)
 
 Environment: Linux VM (4 cores), Python 3.12.3, PySide6-Essentials
 6.12.1 (Qt offscreen; a local EGL stub was needed on this VM only),
@@ -41,7 +41,7 @@ alone will not prove the operational items above.
 
 ## Addendum — frozen-exe startup crash fix (post-rc.1, unreleased)
 
-Owner installed 0.9.1-rc.3 on Windows; `RaneenSMDR.exe` crashed at
+Owner installed 0.9.1-rc.4 on Windows; `RaneenSMDR.exe` crashed at
 startup: `ImportError: attempted relative import with no known parent
 package` (`raneen_smdr/__main__.py` line 20). Root cause:
 `packaging/ui.spec` used the package module as the PyInstaller entry

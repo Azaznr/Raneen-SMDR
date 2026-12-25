@@ -77,6 +77,8 @@ class AuthService:
             "SELECT 1 FROM app_account WHERE id=1").fetchone() is not None
 
     def create_account(self, username: str, password: str) -> str | None:
+        if not (username or "").strip():
+            return "INVALID_CREDENTIALS"
         error = validate_password(password)
         if error:
             return error
@@ -89,6 +91,12 @@ class AuthService:
                                      utc_now()))
         self.db.log_event("info", "ACCOUNT_CREATED")
         return None
+
+    def delete_account(self):
+        """Rollback helper for a failed first-time setup only."""
+        with self.db._lock, self.db.conn:
+            self.db.conn.execute("DELETE FROM app_account WHERE id=1")
+        self._sessions.clear()
 
     def login(self, username: str, password: str) -> tuple[str | None, str | None]:
         row = self.db.conn.execute(

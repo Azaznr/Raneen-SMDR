@@ -1,6 +1,48 @@
 # Changelog
 
-## 0.9.1-rc.3 — frozen UI exe missing PySide6 fix
+## Unreleased — owner logo & navy/teal identity
+- Owner logo (R + connection waves + bar columns) integrated:
+  Midnight Navy #142A40 / Teal #00A89C identity across Astryx
+  tokens (teal AA-darkened/lifted per mode), full logo in the
+  navy sidebar, login, setup wizard and About (light/dark
+  variants), symbol as Windows app/window/taskbar icon, logo in
+  Excel/PDF/print report headers, installer SetupIconFile and
+  shortcut icons. Artwork ships as text SVG assets; PNG/ICO are
+  generated from it by scripts/make_icon.py (pure Python, CI
+  regenerates before packaging) so no binary needs committing.
+  Not pushed (owner instruction).
+
+## Unreleased — first-run setup gate, auth lock, service reachability
+- Owner screenshots: fresh install showed login instead of the
+  setup wizard, Settings/Call Logs were reachable without login,
+  and the collector service was unreachable. Root causes: nav was
+  always enabled and show_page had no auth guard; service-down
+  routed to a dead login; the named-pipe DACL allowed only the
+  RaneenSMDRUsers group, whose membership does not enter the
+  installing user's logon token until next logon; the installer
+  never verified the service actually started.
+- Fixes: health reports setup_required/account_exists; setup is
+  validated before account creation with rollback on apply
+  failure; UI locks nav/pages until login and clears data on
+  logout; service-down shows Arabic guidance + Retry with auto
+  re-check and a short status badge; pipe DACL also allows
+  Authenticated Users/LocalService (local-only pipe, app auth
+  still gates data); installer verifies service RUNNING.
+- Timezone defaults from the OS and is a dropdown everywhere
+  (no free text); port/numeric fields use Western digits.
+  All UI errors are friendly localized text, never raw codes.
+  Not pushed (owner instruction).
+
+## Unreleased — Astryx design language, all screens
+- Full Astryx token system in Qt styles (semantic roles, ink
+  variants for AA contrast, info/focus/disabled/hover roles),
+  4px spacing, radius 12/8/999, styles for dialogs, menus,
+  combo popups, scrollbars, progress, tooltips and disabled/
+  focus states; RTL-aware nav alignment. Login field labels,
+  KPI chips, filter card, empty-state card, detail-dialog form.
+  No functional change. Not pushed (owner instruction).
+
+## 0.9.1-rc.4 — frozen UI exe missing PySide6 fix
 - Fixed installed `RaneenSMDR.exe` crashing at startup with
   `ModuleNotFoundError: No module named 'PySide6'` (owner
   screenshot after installing 0.9.1-rc.2). All PySide6 imports

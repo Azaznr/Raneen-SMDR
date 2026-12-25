@@ -36,16 +36,19 @@ ROOT = os.path.dirname(SPECPATH)
 qt_datas, qt_binaries, qt_hiddenimports = collect_all("PySide6")
 a = Analysis([os.path.join(ROOT, "scripts", "ui_entry.py")],
              pathex=[os.path.join(ROOT, "src")],
-             datas=collect_data_files("tzdata") + qt_datas,
+             datas=(collect_data_files("tzdata") + qt_datas
+                    + [(os.path.join(ROOT, "src", "raneen_smdr", "assets"),
+                        "raneen_smdr/assets")]),
              binaries=qt_binaries,
              hiddenimports=(["win32pipe", "win32file", "win32security",
                              "PySide6", "PySide6.QtCore",
                              "PySide6.QtGui", "PySide6.QtWidgets",
-                             "PySide6.QtPrintSupport"]
+                             "PySide6.QtPrintSupport", "PySide6.QtSvg"]
                             + qt_hiddenimports),
              excludes=["tkinter"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="RaneenSMDR",
           console=False, uac_admin=False,
+          icon=os.path.join(SPECPATH, "raneen.ico"),
           version=os.path.join(SPECPATH, "version_info.txt"))
 coll = COLLECT(exe, a.binaries, a.datas, name="RaneenSMDR")

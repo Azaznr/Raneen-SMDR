@@ -14,16 +14,22 @@ from . import VERSION
 from .auth import AuthService
 from .collector import Collector, test_bind
 from .db import CallFilter, Database
-from .timeutil import utc_now
+from .timeutil import is_valid_timezone, system_timezone, utc_now
 from .pipeline import Pipeline
 from .spool import Spool
 
-DEFAULT_CONFIG = {
-    "mode": "receive", "pbx_ip": "", "bind_ip": "0.0.0.0", "port": 9000,
-    "pbx_timezone": "Asia/Riyadh", "company_name": "", "language": "ar",
-    "display_timezone": "Asia/Riyadh", "appearance": "system",
-    "retention_days": 0, "idle_lock_minutes": 15, "configured": False,
-}
+def _default_config() -> dict:
+    tz = system_timezone()  # from the OS, never hardcoded free text
+    return {
+        "mode": "receive", "pbx_ip": "", "bind_ip": "0.0.0.0",
+        "port": 9000, "pbx_timezone": tz, "company_name": "",
+        "language": "ar", "display_timezone": tz,
+        "appearance": "system", "retention_days": 0,
+        "idle_lock_minutes": 15, "configured": False,
+    }
+
+
+DEFAULT_CONFIG = _default_config()
 
 
 def validate_config(cfg: dict) -> str | None:
@@ -45,11 +51,9 @@ def validate_config(cfg: dict) -> str | None:
         ipaddress.ip_address(bind_ip)
     except ValueError:
         return "INVALID_BIND_IP"
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     for key in ("pbx_timezone", "display_timezone"):
-        try:
-            ZoneInfo(cfg.get(key) or "Asia/Riyadh")
-        except (ZoneInfoNotFoundError, ValueError):
+        value = cfg.get(key)
+        if value is not None and not is_valid_timezone(str(value)):
             return "INVALID_TIMEZONE"
     return None
 
@@ -68,7 +72,7 @@ class ServiceCore:
         self.db = Database(os.path.join(data_dir, "smdr.sqlite3"))
         self.spool = Spool(os.path.join(data_dir, "spool"))
         self.auth = AuthService(self.db)
-        self.config = {**DEFAULT_CONFIG,
+        self.config = {**_default_config(),
                        **(self.db.get_setting("config", {}) or {})}
         self.collector: Collector | None = None
         self.pipeline: Pipeline | None = None
@@ -120,8 +124,16 @@ class ServiceCore:
     def handle(self, op: str, params: dict, token: str | None) -> dict:
         params = params or {}
         if op == "health.get":
+            account = self.auth.account_exists()
             return {"ok": True, "version": VERSION, "protocol": 1,
-                    "configured": bool(self.config.get("configured")),
+                    # Setup is required until an admin account exists;
+                    # "configured" alone must never skip the wizard
+                    # (a failed first apply used to strand installs
+                    # on a login screen with unknown credentials).
+                    "account_exists": account,
+                    "setup_required": not account,
+                    "configured": bool(account
+                                       and self.config.get("configured")),
                     "language": self.config.get("language", "ar"),
                     "appearance": self.config.get("appearance", "system"),
                     "state": self.collector.stats.state if self.collector
@@ -129,12 +141,23 @@ class ServiceCore:
         if op == "setup.initialize":
             if self.auth.account_exists():
                 return {"ok": False, "error": "ALREADY_CONFIGURED"}
+            cfg = {**self.config, **(params.get("config") or {})}
+            # Validate BEFORE creating the account, and roll the
+            # account back if applying fails: otherwise a bad port/IP
+            # strands the install with an account whose password the
+            # user may not have finished choosing and no way back
+            # into the wizard.
+            error = validate_config(cfg)
+            if error:
+                return {"ok": False, "error": error}
             error = self.auth.create_account(params.get("username", ""),
                                              params.get("password", ""))
             if error:
                 return {"ok": False, "error": error}
-            cfg = {**self.config, **(params.get("config") or {})}
-            return self._apply_config(cfg, mark_configured=True)
+            result = self._apply_config(cfg, mark_configured=True)
+            if not result.get("ok"):
+                self.auth.delete_account()
+            return result
         if op == "auth.login":
             new_token, error = self.auth.login(params.get("username", ""),
                                                params.get("password", ""))

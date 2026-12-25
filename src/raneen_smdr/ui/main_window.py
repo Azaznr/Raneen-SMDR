@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout,
@@ -17,9 +17,42 @@ from PySide6.QtWidgets import (
 )
 
 from .. import VERSION
+from ..brand import ICON_SVG, LOGO_DARK_SVG, LOGO_SVG
 from ..reports import COLUMNS, export_pdf, export_xlsx, row_values
+from ..timeutil import available_timezones, system_timezone
 from .i18n import Translator
 from .theme import stylesheet
+
+
+def logo_label(svg_path, width: int) -> QLabel:
+    """Brand logo rendered from the shipped SVG (QtSvg); falls back
+    to the wordmark text if rendering is unavailable."""
+    label = QLabel(objectName="brandLogo")
+    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    try:
+        from PySide6.QtCore import QByteArray
+        from PySide6.QtGui import QIcon, QPixmap
+        from PySide6.QtSvg import QSvgRenderer
+        renderer = QSvgRenderer(QByteArray(svg_path.read_bytes()))
+        height = max(1, round(width * renderer.defaultSize().height()
+                              / renderer.defaultSize().width()))
+        pixmap = QPixmap(width * 2, height * 2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        from PySide6.QtGui import QPainter
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        pixmap.setDevicePixelRatio(2)
+        label.setPixmap(pixmap)
+        label.setFixedSize(width, height)
+    except Exception:
+        label.setText("Raneen SMDR")
+    return label
+
+
+def app_icon():
+    from PySide6.QtGui import QIcon
+    return QIcon(str(ICON_SVG))
 
 
 class LocalBackend:
@@ -48,8 +81,12 @@ class PipeBackend:
     def call(self, op, params=None):
         try:
             return self.client.call(op, params or {})
-        except ConnectionError:
-            return {"ok": False, "error": "SERVICE_UNAVAILABLE"}
+        except ConnectionError as exc:
+            code = str(exc)
+            if code not in ("SERVICE_UNAVAILABLE",
+                            "SERVICE_ACCESS_DENIED"):
+                code = "SERVICE_UNAVAILABLE"
+            return {"ok": False, "error": code}
 
 
 class MainWindow(QMainWindow):
@@ -60,21 +97,88 @@ class MainWindow(QMainWindow):
         self.appearance = appearance
         self.page, self.page_size, self.total = 1, 50, 0
         self.rows: list[dict] = []
+        # Auth gate: nothing beyond setup/login is reachable until
+        # login succeeds. Nav starts hidden/disabled and show_page
+        # refuses; the service also rejects unauthenticated ops.
+        self.authenticated = False
+        self.service_available = False
+        self.setup_required = True
         self.setWindowTitle("Raneen SMDR")
+        self.setWindowIcon(app_icon())
         self.resize(1366, 768)
         self._build()
         self.apply_language(lang)
         self.apply_appearance(appearance)
+        self._health_timer = QTimer(self)
+        self._health_timer.setInterval(5000)
+        self._health_timer.timeout.connect(self.refresh_health)
+        self.refresh_health()
+
+    # -- auth gate / health -------------------------------------------------
+    def error_text(self, code) -> str:
+        """Friendly localized message; raw codes never reach the UI."""
+        code = str(code or "")
+        if code.startswith("CONNECT_FAILED"):
+            code = "CONNECT_FAILED"
+        if code.startswith("BIND_FAILED") or "already in use" in code \
+                or "Errno 98" in code or "Errno 10048" in code:
+            code = "BIND_FAILED"
+        return self.tr.t(f"err_{code}") if f"err_{code}" in \
+            __import__("raneen_smdr.ui.i18n", fromlist=["STRINGS"]) \
+            .STRINGS[self.tr.lang] else self.tr.t("err_generic")
+
+    def _set_authenticated(self, value: bool):
+        self.authenticated = value
+        for widget in (self.nav_logs, self.nav_settings, self.logout_btn):
+            widget.setVisible(value)
+            widget.setEnabled(value)
+        if not value:
+            for btn in (self.nav_logs, self.nav_settings):
+                btn.setProperty("active", False)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+
+    def refresh_health(self):
+        """Route by real state: unavailable -> guidance+retry (never
+        a dead login), no account -> setup wizard, else login.
+        Authenticated sessions are left alone."""
+        if self.authenticated:
+            return
         health = self.backend.call("health.get")
         if not health.get("ok"):
+            self.service_available = False
+            self._set_authenticated(False)
             self.stack.setCurrentWidget(self.login_page)
-            self.login_error.setText(self.tr.t("service_unavailable"))
+            denied = health.get("error") == "SERVICE_ACCESS_DENIED"
+            self.login_error.setText(self.tr.t(
+                "service_access_denied" if denied
+                else "service_unavailable_guidance"))
             self.login_error.show()
-            self.service_badge.setText(self.tr.t("service_unavailable"))
-        elif not health.get("configured"):
-            self.stack.setCurrentWidget(self.setup_page)
-        else:
-            self.stack.setCurrentWidget(self.login_page)
+            self.retry_btn.show()
+            self.login_btn.setEnabled(False)
+            self.login_user.setEnabled(False)
+            self.login_pass.setEnabled(False)
+            self.service_badge.setText(
+                self.tr.t("service_unavailable_short"))
+            self.service_badge.setToolTip(self.login_error.text())
+            if not self._health_timer.isActive():
+                self._health_timer.start()
+            return
+        self._health_timer.stop()
+        self.service_available = True
+        self.retry_btn.hide()
+        self.login_btn.setEnabled(True)
+        self.login_user.setEnabled(True)
+        self.login_pass.setEnabled(True)
+        self.login_error.hide()
+        self.service_badge.setText(
+            f"{self.tr.t('service')}: {self.tr.t('connected_state')}")
+        self.service_badge.setToolTip("")
+        self.setup_required = bool(
+            health.get("setup_required", not health.get("configured")))
+        self._set_authenticated(False)
+        self.stack.setCurrentWidget(
+            self.setup_page if self.setup_required else self.login_page)
 
     # -- construction -------------------------------------------------------
     def _build(self):
@@ -84,12 +188,14 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
 
         sidebar = QWidget(objectName="sidebar")
-        sidebar.setFixedWidth(232)
+        sidebar.setFixedWidth(240)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 20, 16, 16)
-        self.brand = QLabel("Raneen SMDR", objectName="brand")
+        side.setContentsMargins(16, 24, 16, 16)
+        side.setSpacing(8)
+        # Full logo (white/teal variant on the navy sidebar).
+        self.brand_logo = logo_label(LOGO_DARK_SVG, 200)
         self.brand_sub = QLabel("Avaya SMDR", objectName="brandSub")
-        side.addWidget(self.brand)
+        side.addWidget(self.brand_logo)
         side.addWidget(self.brand_sub)
         side.addSpacing(24)
         self.nav_logs = QPushButton(objectName="nav")
@@ -100,6 +206,8 @@ class MainWindow(QMainWindow):
         side.addWidget(self.nav_settings)
         side.addStretch(1)
         self.service_badge = QLabel(objectName="badge")
+        self.service_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.service_badge.setWordWrap(True)
         side.addWidget(self.service_badge)
         self.logout_btn = QPushButton(objectName="nav")
         self.logout_btn.clicked.connect(self.logout)
@@ -125,7 +233,7 @@ class MainWindow(QMainWindow):
     def _card(self) -> tuple[QFrame, QVBoxLayout]:
         card = QFrame(objectName="card")
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(20, 20, 20, 20)
+        inner.setContentsMargins(16, 16, 16, 16)
         inner.setSpacing(12)
         return card, inner
 
@@ -135,42 +243,89 @@ class MainWindow(QMainWindow):
         outer.addStretch(1)
         card, inner = self._card()
         card.setMaximumWidth(420)
+        card.setMinimumWidth(360)
+        self.login_logo = logo_label(LOGO_SVG, 280)
+        inner.addWidget(self.login_logo,
+                        alignment=Qt.AlignmentFlag.AlignCenter)
         self.login_title = QLabel(objectName="pageTitle")
+        self.login_sub = QLabel("Raneen SMDR · Avaya SMDR",
+                                objectName="caption")
+        self.login_user_label = QLabel(objectName="formLabel")
         self.login_user = QLineEdit()
+        self.login_pass_label = QLabel(objectName="formLabel")
         self.login_pass = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
         self.login_error = QLabel(objectName="bannerErr")
         self.login_error.hide()
+        self.login_error.setWordWrap(True)
         self.login_btn = QPushButton(objectName="primary")
         self.login_btn.clicked.connect(self.do_login)
+        self.retry_btn = QPushButton(objectName="primary")
+        self.retry_btn.clicked.connect(self.refresh_health)
+        self.retry_btn.hide()
         self.login_pass.returnPressed.connect(self.do_login)
         inner.addWidget(self.login_title)
+        inner.addWidget(self.login_sub)
         inner.addWidget(self.login_error)
+        inner.addWidget(self.login_user_label)
         inner.addWidget(self.login_user)
+        inner.addWidget(self.login_pass_label)
         inner.addWidget(self.login_pass)
         inner.addWidget(self.login_btn)
+        inner.addWidget(self.retry_btn)
         outer.addWidget(card, alignment=Qt.AlignmentFlag.AlignCenter)
         outer.addStretch(1)
         return page
 
+    def _tz_combo(self, value=None):
+        combo = QComboBox()
+        combo.setEditable(False)
+        combo.addItems(available_timezones())
+        combo.setCurrentText(value or system_timezone())
+        combo.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        return combo
+
+    @staticmethod
+    def _western(widget):
+        """Western digits in numeric/IP fields even under Arabic UI
+        (owner screenshot: port rendered ٩٠٠٠)."""
+        widget.setLocale(QLocale(QLocale.Language.English,
+                                QLocale.Country.UnitedStates))
+        widget.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        return widget
+
     def _setup_page(self):
         page = QWidget()
         outer = QVBoxLayout(page)
+        outer.setContentsMargins(24, 24, 24, 24)
         card, inner = self._card()
+        card.setMaximumWidth(640)
+        self.setup_logo = logo_label(LOGO_SVG, 280)
+        inner.addWidget(self.setup_logo,
+                        alignment=Qt.AlignmentFlag.AlignCenter)
         self.setup_title = QLabel(objectName="pageTitle")
         inner.addWidget(self.setup_title)
+        self.setup_hint = QLabel(objectName="caption")
+        self.setup_hint.setWordWrap(True)
+        inner.addWidget(self.setup_hint)
         form = QFormLayout()
+        form.setSpacing(12)
+        form.setHorizontalSpacing(16)
         self.setup_lang = QComboBox()
         self.setup_lang.addItems(["العربية", "English"])
         self.setup_user = QLineEdit()
         self.setup_pass = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
         self.setup_confirm = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
+        self.setup_company = QLineEdit()
         self.setup_mode = QComboBox()
-        self.setup_pbx = QLineEdit()
-        self.setup_bind = QLineEdit("0.0.0.0")
-        self.setup_port = QSpinBox(minimum=1, maximum=65535, value=9000)
-        self.setup_tz = QLineEdit("Asia/Riyadh")
+        self.setup_pbx = self._western(QLineEdit())
+        self.setup_bind = self._western(QLineEdit("0.0.0.0"))
+        self.setup_port = self._western(
+            QSpinBox(minimum=1, maximum=65535, value=9000))
+        self.setup_port.setGroupSeparatorShown(False)
+        self.setup_tz = self._tz_combo()  # system zone, dropdown only
         self._setup_labels = {}
         for key, widget in (("language", self.setup_lang),
+                            ("company", self.setup_company),
                             ("username", self.setup_user),
                             ("password", self.setup_pass),
                             ("confirm", self.setup_confirm),
@@ -179,24 +334,25 @@ class MainWindow(QMainWindow):
                             ("bind_ip", self.setup_bind),
                             ("port", self.setup_port),
                             ("timezone", self.setup_tz)):
-            label = QLabel()
+            label = QLabel(objectName="formLabel")
             self._setup_labels[key] = label
             form.addRow(label, widget)
         inner.addLayout(form)
         self.setup_error = QLabel(objectName="bannerErr")
         self.setup_error.hide()
+        self.setup_error.setWordWrap(True)
         inner.addWidget(self.setup_error)
         self.setup_btn = QPushButton(objectName="primary")
         self.setup_btn.clicked.connect(self.do_setup)
         inner.addWidget(self.setup_btn)
-        outer.addWidget(card)
+        outer.addWidget(card, alignment=Qt.AlignmentFlag.AlignCenter)
         outer.addStretch(1)
         return page
 
     def _logs_page(self):
         page = QWidget()
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(24, 20, 24, 20)
+        outer.setContentsMargins(24, 24, 24, 24)
         outer.setSpacing(16)
         header = QHBoxLayout()
         self.logs_title = QLabel(objectName="pageTitle")
@@ -210,21 +366,28 @@ class MainWindow(QMainWindow):
         outer.addLayout(header)
 
         kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(16)
         self.kpis = {}
         for key in ("total_records", "incoming", "outgoing", "internal",
                     "not_connected"):
             card, inner = self._card()
+            inner.setSpacing(4)
+            chip = QLabel("●", objectName=(
+                "kpiChipDanger" if key == "not_connected" else "kpiChip"))
             number = QLabel("0", objectName="kpiNumber")
             label = QLabel(objectName="kpiLabel")
-            inner.addWidget(number)
+            inner.addWidget(chip)
             inner.addWidget(label)
+            inner.addWidget(number)
             self.kpis[key] = (number, label)
             kpi_row.addWidget(card, 1)
         outer.addLayout(kpi_row)
         self.unit_label = QLabel(objectName="caption")
         outer.addWidget(self.unit_label)
 
+        filter_card, filter_inner = self._card()
         filters = QHBoxLayout()
+        filters.setSpacing(8)
         self.f_extension = QLineEdit()
         self.f_phone = QLineEdit()
         self.f_from = QDateEdit(calendarPopup=True)
@@ -235,8 +398,8 @@ class MainWindow(QMainWindow):
         self.f_to.setDate(QDate(today.year, today.month, today.day))
         self.f_direction = QComboBox()
         self.f_status = QComboBox()
-        self.f_min = QSpinBox(minimum=0, maximum=86400)
-        self.f_max = QSpinBox(minimum=0, maximum=86400)
+        self.f_min = self._western(QSpinBox(minimum=0, maximum=86400))
+        self.f_max = self._western(QSpinBox(minimum=0, maximum=86400))
         self.search_btn = QPushButton(objectName="primary")
         self.search_btn.clicked.connect(lambda: self.refresh_logs(page=1))
         self.reset_btn = QPushButton()
@@ -245,19 +408,28 @@ class MainWindow(QMainWindow):
                        self.f_direction, self.f_status, self.f_min,
                        self.f_max, self.search_btn, self.reset_btn):
             filters.addWidget(widget)
-        outer.addLayout(filters)
+        filter_inner.addLayout(filters)
+        outer.addWidget(filter_card)
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
         self.table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setDefaultSectionSize(40)
         self.table.doubleClicked.connect(self.show_detail)
         outer.addWidget(self.table, 1)
-        self.empty_label = QLabel(objectName="caption")
+        self.empty_card, empty_inner = self._card()
+        self.empty_label = QLabel(objectName="emptyTitle")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        outer.addWidget(self.empty_label)
+        self.empty_hint = QLabel(objectName="emptyHint")
+        self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_inner.addWidget(self.empty_label)
+        empty_inner.addWidget(self.empty_hint)
+        self.empty_card.hide()
+        outer.addWidget(self.empty_card)
 
         footer = QHBoxLayout()
         self.prev_btn = QPushButton()
@@ -289,7 +461,8 @@ class MainWindow(QMainWindow):
     def _settings_page(self):
         page = QWidget()
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(24, 20, 24, 20)
+        outer.setContentsMargins(24, 24, 24, 24)
+        outer.setSpacing(16)
         self.settings_title = QLabel(objectName="pageTitle")
         outer.addWidget(self.settings_title)
         self.tabs = QTabWidget()
@@ -298,6 +471,9 @@ class MainWindow(QMainWindow):
         # Account
         account = QWidget()
         form = QFormLayout(account)
+        form.setContentsMargins(24, 24, 24, 24)
+        form.setSpacing(12)
+        form.setHorizontalSpacing(16)
         self.acc_user = QLineEdit()
         self.acc_current = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
         self.acc_new = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
@@ -307,7 +483,7 @@ class MainWindow(QMainWindow):
                             ("current_password", self.acc_current),
                             ("new_password", self.acc_new),
                             ("confirm", self.acc_confirm)):
-            label = QLabel()
+            label = QLabel(objectName="formLabel")
             self._acc_labels[key] = label
             form.addRow(label, widget)
         self.change_pass_btn = QPushButton(objectName="primary")
@@ -318,16 +494,21 @@ class MainWindow(QMainWindow):
         # Connection
         conn = QWidget()
         form = QFormLayout(conn)
+        form.setContentsMargins(24, 24, 24, 24)
+        form.setSpacing(12)
+        form.setHorizontalSpacing(16)
         self.cfg_mode = QComboBox()
-        self.cfg_pbx = QLineEdit()
-        self.cfg_bind = QLineEdit()
-        self.cfg_port = QSpinBox(minimum=1, maximum=65535)
-        self.cfg_tz = QLineEdit()
+        self.cfg_pbx = self._western(QLineEdit())
+        self.cfg_bind = self._western(QLineEdit())
+        self.cfg_port = self._western(
+            QSpinBox(minimum=1, maximum=65535))
+        self.cfg_port.setGroupSeparatorShown(False)
+        self.cfg_tz = self._tz_combo()
         self._cfg_labels = {}
         for key, widget in (("mode", self.cfg_mode), ("pbx_ip", self.cfg_pbx),
                             ("bind_ip", self.cfg_bind), ("port", self.cfg_port),
                             ("timezone", self.cfg_tz)):
-            label = QLabel()
+            label = QLabel(objectName="formLabel")
             self._cfg_labels[key] = label
             form.addRow(label, widget)
         self.conn_status = QLabel(objectName="caption")
@@ -345,17 +526,20 @@ class MainWindow(QMainWindow):
         # General
         general = QWidget()
         form = QFormLayout(general)
+        form.setContentsMargins(24, 24, 24, 24)
+        form.setSpacing(12)
+        form.setHorizontalSpacing(16)
         self.gen_company = QLineEdit()
         self.gen_lang = QComboBox()
         self.gen_lang.addItems(["العربية", "English"])
-        self.gen_tz = QLineEdit()
+        self.gen_tz = self._tz_combo()
         self.gen_appearance = QComboBox()
         self._gen_labels = {}
         for key, widget in (("company", self.gen_company),
                             ("language", self.gen_lang),
                             ("timezone", self.gen_tz),
                             ("appearance", self.gen_appearance)):
-            label = QLabel()
+            label = QLabel(objectName="formLabel")
             self._gen_labels[key] = label
             form.addRow(label, widget)
         self.gen_save = QPushButton(objectName="primary")
@@ -366,10 +550,12 @@ class MainWindow(QMainWindow):
         # Data
         data = QWidget()
         inner = QVBoxLayout(data)
+        inner.setContentsMargins(24, 24, 24, 24)
+        inner.setSpacing(12)
         self.data_stats = QLabel(objectName="caption")
         inner.addWidget(self.data_stats)
-        self.retention = QSpinBox(minimum=0, maximum=3650)
-        self.retention_label = QLabel()
+        self.retention = self._western(QSpinBox(minimum=0, maximum=3650))
+        self.retention_label = QLabel(objectName="formLabel")
         row = QHBoxLayout()
         row.addWidget(self.retention_label)
         row.addWidget(self.retention)
@@ -386,9 +572,14 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(data, "")
 
         # Contact / About / Updates (no invented contact details)
-        for _ in range(3):
+        for index in range(3):
             tab = QWidget()
             inner = QVBoxLayout(tab)
+            inner.setContentsMargins(24, 24, 24, 24)
+            inner.setSpacing(12)
+            if index == 1:  # About: full logo above the text
+                self.about_logo = logo_label(LOGO_SVG, 320)
+                inner.addWidget(self.about_logo)
             label = QLabel(objectName="caption")
             label.setWordWrap(True)
             inner.addWidget(label)
@@ -411,10 +602,15 @@ class MainWindow(QMainWindow):
         self.nav_settings.setText(t("settings"))
         self.logout_btn.setText(t("logout"))
         self.login_title.setText(t("login"))
+        self.login_user_label.setText(t("username"))
+        self.login_pass_label.setText(t("password"))
         self.login_user.setPlaceholderText(t("username"))
         self.login_pass.setPlaceholderText(t("password"))
         self.login_btn.setText(t("login"))
         self.setup_title.setText(t("setup_title"))
+        self.setup_hint.setText(t("setup_required_hint"))
+        self.retry_btn.setText(t("retry"))
+        self.setup_pass.setPlaceholderText(t("password_hint"))
         for key, label in self._setup_labels.items():
             label.setText(t(key))
         self.setup_btn.setText(t("finish"))
@@ -471,16 +667,32 @@ class MainWindow(QMainWindow):
         self._info_labels[1].setText(
             f"Raneen SMDR · {t('version')} {VERSION}\n{t('privacy')}")
         self._info_labels[2].setText(t("check_updates"))
+        self.apply_appearance(self.appearance)
 
     def apply_appearance(self, appearance: str):
         mode = appearance
         if mode == "system":
             scheme = QApplication.instance().styleHints().colorScheme()
             mode = "dark" if scheme == Qt.ColorScheme.Dark else "light"
-        self.setStyleSheet(stylesheet(mode))
+        self.setStyleSheet(stylesheet(mode, rtl=self.tr.rtl))
+        # Logo variant follows the card surface: navy wordmark on
+        # light, white wordmark on dark. Sidebar is always navy.
+        variant = LOGO_DARK_SVG if mode == "dark" else LOGO_SVG
+        for attr, width in (("login_logo", 280), ("setup_logo", 280),
+                            ("about_logo", 320)):
+            label = getattr(self, attr, None)
+            if label is not None:
+                fresh = logo_label(variant, width)
+                label.setPixmap(fresh.pixmap())
+                label.setFixedSize(fresh.size())
 
     # -- actions --------------------------------------------------------------
     def show_page(self, name: str):
+        if not self.authenticated:
+            # Locked until login: nav clicks/shortcuts cannot reach
+            # Call Logs or Settings (owner auth-bypass screenshot).
+            self.refresh_health()
+            return
         self._last_activity = datetime.now()
         self.nav_logs.setProperty("active", name == "logs")
         self.nav_settings.setProperty("active", name == "settings")
@@ -501,17 +713,22 @@ class MainWindow(QMainWindow):
         if response.get("ok"):
             self.login_error.hide()
             self.login_pass.clear()
+            self._set_authenticated(True)
             self._idle.start()
             self.show_page("logs")
         else:
-            self.login_error.setText(self.tr.t(
-                "account_locked" if response.get("error") == "ACCOUNT_LOCKED"
-                else "invalid_credentials"))
+            if response.get("error") in ("SERVICE_UNAVAILABLE",
+                                         "SERVICE_ACCESS_DENIED",
+                                         "NOT_CONFIGURED"):
+                self.refresh_health()
+                return
+            self.login_error.setText(
+                self.error_text(response.get("error")))
             self.login_error.show()
 
     def do_setup(self):
         if self.setup_pass.text() != self.setup_confirm.text():
-            self.setup_error.setText(self.tr.t("confirm"))
+            self.setup_error.setText(self.tr.t("confirm_mismatch"))
             self.setup_error.show()
             return
         lang = "ar" if self.setup_lang.currentIndex() == 0 else "en"
@@ -522,21 +739,35 @@ class MainWindow(QMainWindow):
                        "pbx_ip": self.setup_pbx.text().strip(),
                        "bind_ip": self.setup_bind.text().strip() or "0.0.0.0",
                        "port": self.setup_port.value(),
-                       "pbx_timezone": self.setup_tz.text().strip(),
+                       "pbx_timezone": self.setup_tz.currentText(),
+                       "display_timezone": self.setup_tz.currentText(),
+                       "company_name": self.setup_company.text().strip(),
                        "language": lang}})
         if response.get("ok"):
+            self.setup_pass.clear()
+            self.setup_confirm.clear()
             self.apply_language(lang)
-            self.stack.setCurrentWidget(self.login_page)
+            self.refresh_health()  # now routes to login
         else:
-            self.setup_error.setText(str(response.get("error")))
+            self.setup_error.setText(
+                self.error_text(response.get("error")))
             self.setup_error.show()
 
     def logout(self):
-        self.backend.call("auth.logout")
+        if self.authenticated:
+            self.backend.call("auth.logout")
         self._idle.stop()
+        self._set_authenticated(False)
         self.table.setRowCount(0)
         self.rows = []
-        self.stack.setCurrentWidget(self.login_page)
+        self.total = 0
+        for number, _label in self.kpis.values():
+            number.setText("0")
+        for field in (self.login_pass, self.acc_current, self.acc_new,
+                      self.acc_confirm, self.setup_pass,
+                      self.setup_confirm):
+            field.clear()
+        self.refresh_health()
 
     def _check_idle(self):
         config = self.backend.call("config.get").get("config", {})
@@ -573,6 +804,8 @@ class MainWindow(QMainWindow):
         self.refresh_logs(page=1)
 
     def refresh_logs(self, page: int | None = None):
+        if not self.authenticated:
+            return
         if page is not None:
             self.page = page
         self._last_activity = datetime.now()
@@ -582,7 +815,9 @@ class MainWindow(QMainWindow):
         summary = self.backend.call("calls.summary", {"filter": filt})
         status = self.backend.call("collector.status")
         if not result.get("ok"):
-            if result.get("error") == "AUTH_REQUIRED":
+            if result.get("error") in ("AUTH_REQUIRED",
+                                       "SERVICE_UNAVAILABLE",
+                                       "SERVICE_ACCESS_DENIED"):
                 self.logout()
             return
         self.rows, self.total = result["rows"], result["total"]
@@ -598,9 +833,9 @@ class MainWindow(QMainWindow):
         self.page_label.setText(
             f"{self.tr.t('page')} {self.page} {self.tr.t('of')} {pages}"
             f" · {self.total}")
-        self.empty_label.setText(
-            self.tr.t("no_data") + " — " + self.tr.t("no_data_hint")
-            if self.total == 0 else "")
+        self.empty_label.setText(self.tr.t("no_data"))
+        self.empty_hint.setText(self.tr.t("no_data_hint"))
+        self.empty_card.setVisible(self.total == 0)
         state = status.get("state", "unconfigured")
         # Collector states: listening|connected|reconnecting|degraded|
         # unconfigured|stopped. 'connected' (connect mode) is healthy.
@@ -620,14 +855,27 @@ class MainWindow(QMainWindow):
                                    {"leg_id": row["id"]}).get("detail") or row
         dialog = QDialog(self)
         dialog.setWindowTitle(self.tr.t("details"))
+        dialog.setMinimumWidth(480)
         inner = QVBoxLayout(dialog)
+        inner.setContentsMargins(24, 24, 24, 24)
+        inner.setSpacing(12)
+        title = QLabel(self.tr.t("details"), objectName="dialogTitle")
+        inner.addWidget(title)
+        form = QFormLayout()
+        form.setSpacing(8)
+        form.setHorizontalSpacing(16)
+        inner.addLayout(form)
         for key in ("start_original", "caller", "called", "dialed",
                     "party1_device", "party1_name", "party2_device",
                     "party2_name", "pbx_call_id", "continuation",
                     "connected_s", "ring_s", "hold_s", "park_s",
                     "direction", "status", "time_quality", "parse_state"):
-            inner.addWidget(QLabel(f"{key}: {detail.get(key, '—')}"))
-        close = QPushButton(self.tr.t("close"))
+            value = QLabel(str(detail.get(key, "—")))
+            value.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse)
+            value.setWordWrap(True)
+            form.addRow(QLabel(key, objectName="detailKey"), value)
+        close = QPushButton(self.tr.t("close"), objectName="primary")
         close.clicked.connect(dialog.accept)
         inner.addWidget(close)
         dialog.exec()
@@ -687,22 +935,29 @@ class MainWindow(QMainWindow):
 
     # -- settings -------------------------------------------------------------
     def load_settings(self):
+        if not self.authenticated:
+            return
         config = self.backend.call("config.get").get("config", {})
         self.cfg_mode.setCurrentIndex(
             0 if config.get("mode") == "receive" else 1)
         self.cfg_pbx.setText(config.get("pbx_ip", ""))
         self.cfg_bind.setText(config.get("bind_ip", "0.0.0.0"))
         self.cfg_port.setValue(config.get("port", 9000))
-        self.cfg_tz.setText(config.get("pbx_timezone", "Asia/Riyadh"))
+        self.cfg_tz.setCurrentText(config.get("pbx_timezone") or system_timezone())
         self.gen_company.setText(config.get("company_name", ""))
         self.gen_lang.setCurrentIndex(
             0 if config.get("language", "ar") == "ar" else 1)
-        self.gen_tz.setText(config.get("display_timezone", "Asia/Riyadh"))
+        self.gen_tz.setCurrentText(config.get("display_timezone") or system_timezone())
         self.retention.setValue(config.get("retention_days", 0))
         status = self.backend.call("collector.status")
+        state = status.get("state") or "unconfigured"
+        label = {"connected": "connected_state"}.get(state, state)
+        if label not in ("listening", "connected_state", "reconnecting",
+                         "degraded", "unconfigured", "stopped"):
+            label = "degraded"
         self.conn_status.setText(
-            f"{status.get('state')} · {self.tr.t('last_received')}: "
-            f"{status.get('last_received_utc') or '—'}")
+            f"{self.tr.t(label)} · {self.tr.t('last_received')}: "
+            f"{status.get('last_received_utc') or self.tr.t('waiting')}")
         stats = self.backend.call("data.stats")
         self.data_stats.setText(
             f"{self.tr.t('db_size')}: {stats.get('db_bytes', 0)} B · "
@@ -713,20 +968,23 @@ class MainWindow(QMainWindow):
                 "pbx_ip": self.cfg_pbx.text().strip(),
                 "bind_ip": self.cfg_bind.text().strip() or "0.0.0.0",
                 "port": self.cfg_port.value(),
-                "pbx_timezone": self.cfg_tz.text().strip()}
+                "pbx_timezone": self.cfg_tz.currentText()}
 
     def test_connection(self):
         result = self.backend.call("collector.test", self._connection_params())
+        detail = result.get("detail")
         QMessageBox.information(
             self, "Raneen SMDR",
-            str(result.get("detail") or result.get("error")))
+            self.tr.t(detail) if detail in ("already_listening",
+                                            "port_free", "tcp_connected")
+            else self.error_text(result.get("error")))
 
     def apply_connection(self):
         result = self.backend.call("config.apply", self._connection_params())
         QMessageBox.information(
             self, "Raneen SMDR",
             self.tr.t("saved") if result.get("ok")
-            else str(result.get("error")))
+            else self.error_text(result.get("error")))
         self.load_settings()
 
     def save_general(self):
@@ -735,7 +993,7 @@ class MainWindow(QMainWindow):
         result = self.backend.call("config.apply", {
             "company_name": self.gen_company.text().strip(),
             "language": lang,
-            "display_timezone": self.gen_tz.text().strip(),
+            "display_timezone": self.gen_tz.currentText(),
             "appearance": appearance,
             "retention_days": self.retention.value()})
         if result.get("ok"):
@@ -745,14 +1003,15 @@ class MainWindow(QMainWindow):
 
     def change_password(self):
         if self.acc_new.text() != self.acc_confirm.text():
-            QMessageBox.warning(self, self.tr.t("error"), self.tr.t("confirm"))
+            QMessageBox.warning(self, self.tr.t("error"),
+                                self.tr.t("confirm_mismatch"))
             return
         result = self.backend.call("auth.change_password", {
             "current": self.acc_current.text(), "new": self.acc_new.text()})
         QMessageBox.information(
             self, "Raneen SMDR",
             self.tr.t("saved") if result.get("ok")
-            else str(result.get("error")))
+            else self.error_text(result.get("error")))
 
     def backup(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -768,7 +1027,7 @@ class MainWindow(QMainWindow):
             result = self.backend.call("data.backup")
             if not result.get("ok"):
                 QMessageBox.warning(self, "Raneen SMDR",
-                                    str(result.get("error")))
+                                    self.error_text(result.get("error")))
                 return
             shutil.copyfile(result["path"], path)
             manifest = result["path"] + ".manifest.json"
@@ -815,7 +1074,8 @@ class MainWindow(QMainWindow):
                                 os.path.join(staging, name + ".manifest.json"))
             result = self.backend.call("data.restore", {"filename": name})
             ok = bool(result.get("ok"))
-            message = "restored" if ok else str(result.get("error"))
+            message = self.tr.t("saved") if ok else \
+                self.error_text(result.get("error"))
         QMessageBox.information(self, "Raneen SMDR", message)
         if ok:
             self.logout()

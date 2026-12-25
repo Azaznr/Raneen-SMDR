@@ -187,6 +187,15 @@ class NamedPipeClient:  # pragma: no cover - Windows only
                     win32file.GENERIC_READ | win32file.GENERIC_WRITE,
                     0, None, win32file.OPEN_EXISTING, 0, None)
             except pywintypes.error as exc:
+                # 5 = ERROR_ACCESS_DENIED: pipe exists but the DACL
+                # refused this logon token (classic first-install
+                # case: the installer added the user to
+                # RaneenSMDRUsers, but group membership only enters
+                # the token at next logon). Distinct code so the UI
+                # can give the sign-out/reinstall guidance instead
+                # of a generic "service unavailable".
+                if getattr(exc, "winerror", None) == 5:
+                    raise ConnectionError("SERVICE_ACCESS_DENIED") from exc
                 raise ConnectionError("SERVICE_UNAVAILABLE") from exc
             try:
                 win32file.WriteFile(handle, encode_message(request))
@@ -212,7 +221,8 @@ class NamedPipeClient:  # pragma: no cover - Windows only
 
 
 def _pipe_security_attributes():  # pragma: no cover - Windows only
-    """DACL: SYSTEM + Administrators full, RaneenSMDRUsers read/write.
+    """DACL: SYSTEM + Administrators full; RaneenSMDRUsers,
+    Authenticated Users and LocalService read/write (see below).
 
     The installer creates the local group and adds the installing user.
     If the group is absent (manual service install), fall back to the
@@ -224,7 +234,18 @@ def _pipe_security_attributes():  # pragma: no cover - Windows only
         sid, _domain, _type = win32security.LookupAccountName(
             None, "RaneenSMDRUsers")
         sid_text = win32security.ConvertSidToStringSid(sid)
-        sddl = (f"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;{sid_text})")
+        # AU (Authenticated Users) + LS (LocalService) GRGW as well
+        # as the dedicated group: group membership added by the
+        # installer does NOT enter the already-logged-on user's
+        # token until next logon, so a group-only DACL made the
+        # freshly installed GUI unable to reach the service at all
+        # (owner screenshot: service unavailable + login screen on
+        # first run). The pipe is local-only
+        # (PIPE_REJECT_REMOTE_CLIENTS) and every operation except
+        # health/first-setup still requires app authentication, so
+        # AU connect access does not expose call data.
+        sddl = (f"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;{sid_text})"
+                "(A;;GRGW;;;AU)(A;;GRGW;;;LS)")
         descriptor = win32security.ConvertStringSecurityDescriptorToSecurityDescriptor(
             sddl, 1)  # SDDL_REVISION_1
         attrs = win32security.SECURITY_ATTRIBUTES()

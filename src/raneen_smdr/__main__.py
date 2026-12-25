@@ -74,9 +74,11 @@ def main(argv=None) -> int:
     # In-process core is only for development: non-Windows, or an
     # explicit --data-dir trial directory.
     from PySide6.QtWidgets import QApplication
-    from raneen_smdr.ui.main_window import LocalBackend, MainWindow, PipeBackend
+    from raneen_smdr.ui.main_window import (
+        LocalBackend, MainWindow, PipeBackend, app_icon)
     app = QApplication(sys.argv)
     app.setApplicationName("Raneen SMDR")
+    app.setWindowIcon(app_icon())
     if sys.platform == "win32" and not args.data_dir:
         backend = PipeBackend()
         health = {}

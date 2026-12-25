@@ -1,11 +1,11 @@
 ; Raneen SMDR installer (Inno Setup 6). Build on Windows x64 with ISCC.
-; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.3-x64.exe containing
+; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.4-x64.exe containing
 ; UI + collector service + admin tool. Data lives in ProgramData and is
 ; preserved on upgrade and on uninstall by default (silent uninstall
 ; never deletes data). RC builds are unsigned pre-releases unless the
 ; release runner signs them; unsigned = internal/field trial only.
 #define AppName "Raneen SMDR"
-#define AppVersion "0.9.1-rc.3"
+#define AppVersion "0.9.1-rc.4"
 #define ServiceName "RaneenSMDRCollector"
 #define UsersGroup "RaneenSMDRUsers"
 
@@ -24,6 +24,8 @@ OutputBaseFilename=RaneenSMDR-Setup-v{#AppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=raneen.ico
+UninstallDisplayIcon={app}\ui\RaneenSMDR.exe
 ; SignTool is configured on the release runner; checksum is generated
 ; AFTER signing. Unsigned builds must not be published as stable.
 
@@ -54,8 +56,8 @@ Name: "{commonappdata}\Raneen\SMDR\backups"; Permissions: admins-full system-ful
 Name: "{commonappdata}\Raneen\SMDR\staging"; Permissions: admins-full system-full
 
 [Icons]
-Name: "{group}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"
-Name: "{autodesktop}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"; Tasks: desktopicon
+Name: "{group}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"; IconFilename: "{app}\ui\RaneenSMDR.exe"
+Name: "{autodesktop}\Raneen SMDR"; Filename: "{app}\ui\RaneenSMDR.exe"; IconFilename: "{app}\ui\RaneenSMDR.exe"; Tasks: desktopicon
 
 [Run]
 ; 1) Local group for GUI/IPC access; add the installing user.
@@ -109,6 +111,36 @@ begin
     Exec('sc.exe', 'stop {#ServiceName}', '', SW_HIDE,
          ewWaitUntilTerminated, ResultCode);
   Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Attempt: Integer;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    { The [Run] sc.exe start was previously fire-and-forget: a
+      service that failed to register/start left the GUI showing
+      "service unavailable" with no installer-side signal. Verify
+      RUNNING, retry the start, and tell the user plainly. }
+    for Attempt := 1 to 6 do
+    begin
+      if Exec('cmd.exe', '/c sc.exe query {#ServiceName} | findstr /C:"RUNNING"',
+              '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+         and (ResultCode = 0) then
+        Exit;
+      Exec('sc.exe', 'start {#ServiceName}', '', SW_HIDE,
+           ewWaitUntilTerminated, ResultCode);
+      Sleep(2000);
+    end;
+    if not WizardSilent then
+      MsgBox('Raneen SMDR Collector service did not start. ' +
+             'Open Windows Services, start RaneenSMDRCollector, ' +
+             'then launch Raneen SMDR. If it still fails, ' +
+             'reinstall as administrator.',
+             mbError, MB_OK);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

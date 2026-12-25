@@ -1,4 +1,4 @@
-# Security Report — 0.9.1-rc.3 (Release Candidate)
+# Security Report — 0.9.1-rc.4 (Release Candidate)
 
 Implemented: Argon2id password hashing (PBKDF2 fallback documented in
 ADR-012), 12-char minimum + common-password rejection, login lockout

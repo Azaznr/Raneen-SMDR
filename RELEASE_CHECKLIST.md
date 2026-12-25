@@ -2,7 +2,7 @@
 
 - [ ] Owner commits docs/build-windows-workflow.yml as
       .github/workflows/build-windows.yml; CI build green; installer
-      RaneenSMDR-Setup-v0.9.1-rc.3-x64.exe produced from exact commit
+      RaneenSMDR-Setup-v0.9.1-rc.4-x64.exe produced from exact commit
       (zipball of github.sha, not a branch tip)
 - [ ] Clean Windows 11 VM: install without Python, setup, first record
 - [ ] Service survives UI close, logout, reboot; recovery actions work
