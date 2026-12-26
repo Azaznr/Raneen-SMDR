@@ -26,7 +26,21 @@ def _default_config() -> dict:
         "language": "ar", "display_timezone": tz,
         "appearance": "system", "retention_days": 0,
         "idle_lock_minutes": 15, "configured": False,
+        "company_logo_b64": "", "datetime_format": "yyyy-MM-dd HH:mm:ss",
+        "default_page_size": 50, "auto_refresh": False,
+        "auto_refresh_seconds": 30, "backup_schedule": "off",
+        "last_backup": None,
     }
+
+
+RETENTION_CHOICES = (0, 30, 90, 180, 365)
+DATETIME_FORMATS = ("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd hh:mm AP",
+                    "dd/MM/yyyy HH:mm", "dd/MM/yyyy hh:mm AP",
+                    "MM/dd/yyyy hh:mm AP")
+PAGE_SIZES = (25, 50, 100)
+REFRESH_SECONDS = (10, 30, 60, 300)
+BACKUP_SCHEDULES = ("off", "daily", "weekly")
+MAX_LOGO_BYTES = 512 * 1024
 
 
 DEFAULT_CONFIG = _default_config()
@@ -55,7 +69,62 @@ def validate_config(cfg: dict) -> str | None:
         value = cfg.get(key)
         if value is not None and not is_valid_timezone(str(value)):
             return "INVALID_TIMEZONE"
+    if cfg.get("mode") == "connect" and not pbx_ip:
+        return "PBX_IP_REQUIRED"
+    if cfg.get("retention_days", 0) not in RETENTION_CHOICES:
+        return "INVALID_RETENTION"
+    if cfg.get("datetime_format", DATETIME_FORMATS[0]) \
+            not in DATETIME_FORMATS:
+        return "INVALID_DATETIME_FORMAT"
+    if cfg.get("default_page_size", 50) not in PAGE_SIZES:
+        return "INVALID_PAGE_SIZE"
+    if cfg.get("auto_refresh_seconds", 30) not in REFRESH_SECONDS:
+        return "INVALID_REFRESH_INTERVAL"
+    if cfg.get("backup_schedule", "off") not in BACKUP_SCHEDULES:
+        return "INVALID_BACKUP_SCHEDULE"
+    if cfg.get("language", "ar") not in ("ar", "en"):
+        return "INVALID_LANGUAGE"
+    if cfg.get("appearance", "system") not in ("system", "light", "dark"):
+        return "INVALID_APPEARANCE"
+    logo = cfg.get("company_logo_b64") or ""
+    if logo:
+        import base64
+        try:
+            raw = base64.b64decode(logo, validate=True)
+        except Exception:
+            return "INVALID_LOGO"
+        if len(raw) > MAX_LOGO_BYTES or not (
+                raw.startswith(b"\x89PNG\r\n\x1a\n")
+                or raw.startswith(b"\xff\xd8\xff")):
+            return "INVALID_LOGO"
     return None
+
+
+def local_ip_addresses() -> list[str]:
+    """Discover this machine's IPv4 addresses for the bind dropdown
+    (no traffic leaves the LAN; the UDP 'connect' only asks the OS
+    which source address it would use)."""
+    import socket
+    found: list[str] = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None,
+                                       socket.AF_INET):
+            ip = info[4][0]
+            if ip not in found and not ip.startswith("169.254."):
+                found.append(ip)
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("192.0.2.1", 9))  # TEST-NET, sends nothing
+            ip = sock.getsockname()[0]
+            if ip not in found:
+                found.insert(0, ip)
+    except OSError:
+        pass
+    if "127.0.0.1" not in found:
+        found.append("127.0.0.1")
+    return found
 
 
 class ServiceCore:
@@ -82,8 +151,26 @@ class ServiceCore:
     def start(self):
         if self.config.get("configured") and self.config.get("pbx_ip"):
             self._start_collector(self.config)
+        self._backup_stop = threading.Event()
+
+        def _schedule_loop():
+            while not self._backup_stop.wait(3600):
+                try:
+                    self.maybe_scheduled_backup()
+                except Exception:
+                    self.db.log_event("error", "SCHEDULED_BACKUP_FAILED")
+
+        threading.Thread(target=_schedule_loop, daemon=True,
+                         name="backup-schedule").start()
+        try:
+            self.maybe_scheduled_backup()
+        except Exception:
+            self.db.log_event("error", "SCHEDULED_BACKUP_FAILED")
 
     def stop(self):
+        stop_event = getattr(self, "_backup_stop", None)
+        if stop_event:
+            stop_event.set()
         with self._lock:
             if self.collector:
                 self.collector.stop()
@@ -171,6 +258,14 @@ class ServiceCore:
             "auth.change_password": lambda: self._wrap_error(
                 self.auth.change_password(token, params.get("current", ""),
                                           params.get("new", ""))),
+            "auth.me": lambda: {"ok": True,
+                                "username": self.auth.username()},
+            "auth.change_username": lambda: self._wrap_error(
+                self.auth.change_username(
+                    token, params.get("current_password", ""),
+                    params.get("new_username", ""))),
+            "net.local_ips": lambda: {"ok": True,
+                                      "ips": local_ip_addresses()},
             "calls.query": lambda: {"ok": True, **self.db.query_calls(
                 self._filter(params), params.get("page", 1),
                 params.get("page_size", 50))},
@@ -181,11 +276,23 @@ class ServiceCore:
             "config.get": lambda: {"ok": True, "config": self.config},
             "config.validate": lambda: self._wrap_error(
                 validate_config({**self.config, **params})),
+            # retention_days / last_backup are NOT changeable through
+            # a general settings save: retention deletes data and has
+            # its own confirmed operation (accidental-deletion guard).
             "config.apply": lambda: self._apply_config(
-                {**self.config, **params}, mark_configured=True),
+                {**self.config,
+                 **{k: v for k, v in params.items()
+                    if k not in ("retention_days", "last_backup")}},
+                mark_configured=True),
             "collector.status": lambda: {"ok": True, **self._status()},
             "collector.test": lambda: self._test_connection(params),
             "data.stats": lambda: {"ok": True, **self.db.stats(),
+                                   "retention_days": self.config.get(
+                                       "retention_days", 0),
+                                   "backup_schedule": self.config.get(
+                                       "backup_schedule", "off"),
+                                   "last_backup": self.config.get(
+                                       "last_backup"),
                                    "data_dir": self.data_dir,
                                    "backups_dir": self.backups_dir,
                                    "staging_dir": self.staging_dir,
@@ -193,13 +300,16 @@ class ServiceCore:
                                       if self.pipeline else {})},
             "data.backup": lambda: self._backup(),
             "data.restore": lambda: self._restore(params),
+            "data.verify_backup": lambda: self._verify_backup(params),
+            "data.retention_apply": lambda: self._retention_apply(params),
+            "data.backup_schedule": lambda: self._backup_schedule(params),
             "diagnostics.get": lambda: {"ok": True, **self._diagnostics()},
         }.get(op)
         if handler is None:
             return {"ok": False, "error": "UNKNOWN_OPERATION"}
         return handler()
 
-    def _backup(self) -> dict:
+    def _backup(self, kind: str = "manual") -> dict:
         """Create a backup inside backups/; the GUI copies it out to the
         user-chosen path (the service account cannot write user folders,
         and the GUI must not open the live DB)."""
@@ -207,11 +317,93 @@ class ServiceCore:
             self.pipeline.flush()  # include every queued frame
         from datetime import datetime, timezone
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        name = f"raneen-smdr-backup-{stamp}.sqlite3"
+        prefix = ("raneen-smdr-auto-backup" if kind == "scheduled"
+                  else "raneen-smdr-backup")
+        name = f"{prefix}-{stamp}.sqlite3"
         path = os.path.join(self.backups_dir, name)
         manifest = self.db.backup_to(path)
+        self.config = {**self.config, "last_backup": {
+            "utc": manifest["created_utc"], "filename": name,
+            "path": path, "kind": kind}}
+        self.db.set_setting("config", self.config)
+        self.db.log_event("info", "BACKUP_CREATED", kind)
         return {"ok": True, "filename": name, "path": path,
                 "manifest": manifest}
+
+    def _backup_schedule(self, params: dict) -> dict:
+        schedule = params.get("schedule")
+        if schedule not in BACKUP_SCHEDULES:
+            return {"ok": False, "error": "INVALID_BACKUP_SCHEDULE"}
+        self.config = {**self.config, "backup_schedule": schedule}
+        self.db.set_setting("config", self.config)
+        self.db.log_event("info", "BACKUP_SCHEDULE_SET", schedule)
+        return {"ok": True, "backup_schedule": schedule}
+
+    def maybe_scheduled_backup(self, now=None) -> bool:
+        """Daily/weekly automatic backup, checked by the service
+        loop. Keeps the newest 7 auto backups; manual and
+        pre-restore backups are never pruned."""
+        from datetime import datetime, timedelta, timezone
+        schedule = self.config.get("backup_schedule", "off")
+        if schedule == "off":
+            return False
+        now = now or datetime.now(timezone.utc)
+        last = (self.config.get("last_backup") or {}).get("utc")
+        if last:
+            try:
+                last_dt = datetime.fromisoformat(
+                    last.replace("Z", "+00:00"))
+            except ValueError:
+                last_dt = None
+            interval = timedelta(days=1 if schedule == "daily" else 7)
+            if last_dt and now - last_dt < interval:
+                return False
+        self._backup(kind="scheduled")
+        autos = sorted(
+            (f for f in os.listdir(self.backups_dir)
+             if f.startswith("raneen-smdr-auto-backup-")
+             and f.endswith(".sqlite3")),
+            reverse=True)
+        for stale in autos[7:]:
+            for suffix in ("", ".manifest.json"):
+                try:
+                    os.remove(os.path.join(self.backups_dir,
+                                           stale + suffix))
+                except OSError:
+                    pass
+        return True
+
+    def _retention_apply(self, params: dict) -> dict:
+        """Separate, confirmed retention save. Enabling deletion
+        requires explicit confirmation and takes a backup BEFORE
+        any record is deleted; the policy then applies once now
+        and is stored. Returning to permanent never deletes."""
+        days = params.get("days")
+        if days not in RETENTION_CHOICES:
+            return {"ok": False, "error": "INVALID_RETENTION"}
+        deleted, backup_name = 0, None
+        if days > 0:
+            if not params.get("confirm"):
+                return {"ok": False,
+                        "error": "RETENTION_CONFIRM_REQUIRED"}
+            backup_name = self._backup(kind="pre-retention")["filename"]
+            deleted = self.db.apply_retention(days)
+        self.config = {**self.config, "retention_days": days}
+        self.db.set_setting("config", self.config)
+        self.db.log_event("warning" if days else "info",
+                          "RETENTION_SET", f"days={days} deleted={deleted}")
+        return {"ok": True, "retention_days": days,
+                "deleted": deleted, "backup_filename": backup_name}
+
+    def _verify_backup(self, params: dict) -> dict:
+        name = os.path.basename(params.get("filename") or "")
+        if not name or name != (params.get("filename") or ""):
+            return {"ok": False, "error": "INVALID_FILENAME"}
+        path = os.path.join(self.staging_dir, name)
+        if not os.path.isfile(path):
+            return {"ok": False, "error": "FILE_NOT_FOUND"}
+        from .backup import backup_details
+        return backup_details(path)
 
     def _restore(self, params: dict) -> dict:
         """Restore a candidate the GUI staged in staging/ (basename only,
@@ -223,8 +415,10 @@ class ServiceCore:
         if not os.path.isfile(path):
             return {"ok": False, "error": "FILE_NOT_FOUND"}
         from .backup import restore_database
+        self.last_pre_restore_backup = None
         with self._lock:
-            ok, message = restore_database(self, path)
+            ok, message = restore_database(
+                self, path, pre_restore_dir=self.backups_dir)
         try:
             os.remove(path)
             manifest = path + ".manifest.json"
@@ -232,7 +426,10 @@ class ServiceCore:
                 os.remove(manifest)
         except OSError:
             pass
-        return {"ok": ok, **({} if ok else {"error": message})}
+        return {"ok": ok,
+                "pre_restore_backup": getattr(
+                    self, "last_pre_restore_backup", None),
+                **({} if ok else {"error": message})}
 
     @staticmethod
     def _wrap_error(error: str | None) -> dict:
@@ -285,21 +482,48 @@ class ServiceCore:
         error = validate_config(cfg)
         if error:
             return {"ok": False, "error": error}
+        # Testing never stops or reconfigures the running collector:
+        # receive only probes bindability, connect reuses the live
+        # session fact instead of opening a second PBX connection.
         if cfg["mode"] == "receive":
+            bind_ip = cfg.get("bind_ip") or "0.0.0.0"
             if self.collector and self.collector.mode == "receive" \
-                    and self.collector.port == cfg["port"]:
+                    and self.collector.port == cfg["port"] \
+                    and self.collector.bind_ip == bind_ip:
                 return {"ok": True, "detail": "already_listening",
                         "note": "listening is not proof of PBX delivery"}
-            ok, detail = test_bind(cfg.get("bind_ip") or "0.0.0.0", cfg["port"])
-            return {"ok": ok, "detail": detail,
-                    "note": "port free is not proof of PBX delivery"}
+            ok, detail = test_bind(bind_ip, cfg["port"])
+            if ok:
+                return {"ok": True, "detail": "port_free",
+                        "note": "port free is not proof of PBX delivery"}
+            errno = detail.rsplit(" ", 1)[-1]
+            if errno in ("99", "10049"):
+                return {"ok": False, "error": "BIND_IP_NOT_LOCAL"}
+            if errno in ("13", "10013"):
+                return {"ok": False, "error": "PORT_PERMISSION_DENIED"}
+            return {"ok": False, "error": "PORT_IN_USE"}
+        if not cfg.get("pbx_ip"):
+            return {"ok": False, "error": "PBX_IP_REQUIRED"}
+        if self.collector and self.collector.mode == "connect" \
+                and self.collector.pbx_ip == cfg["pbx_ip"] \
+                and self.collector.port == cfg["port"] \
+                and self.collector.stats.state == "connected":
+            return {"ok": True, "detail": "already_connected"}
+        import errno as errno_mod
         import socket
         try:
             with socket.create_connection((cfg["pbx_ip"], cfg["port"]),
                                           timeout=5):
                 return {"ok": True, "detail": "tcp_connected"}
+        except socket.timeout:
+            return {"ok": False, "error": "CONNECT_TIMEOUT"}
+        except ConnectionRefusedError:
+            return {"ok": False, "error": "CONNECT_REFUSED"}
         except OSError as exc:
-            return {"ok": False, "error": f"CONNECT_FAILED: {exc.errno or exc}"}
+            if exc.errno in (errno_mod.EHOSTUNREACH,
+                             errno_mod.ENETUNREACH, 10065, 10051):
+                return {"ok": False, "error": "CONNECT_UNREACHABLE"}
+            return {"ok": False, "error": "CONNECT_FAILED"}
 
     def _status(self) -> dict:
         stats = self.collector.stats if self.collector else None

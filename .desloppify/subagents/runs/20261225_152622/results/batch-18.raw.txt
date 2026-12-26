@@ -1,0 +1,169 @@
+{
+  "batch": "contract_coherence",
+  "batch_index": 18,
+  "assessments": {
+    "contract_coherence": 70.5
+  },
+  "dimension_notes": {
+    "contract_coherence": {
+      "evidence": [
+        "Error contracts are mostly consistent: auth/backup/collector return (ok, code) or error-code-or-None, ServiceCore.handle returns {ok,error} dicts, and parser returns ParseResult with error_code instead of raising on bad input.",
+        "Collector default on_frame=lambda payload,peer: 'accepted' (collector.py:70) takes 2 args but _deliver calls on_frame(frame, peer_ip, force_quarantine) with 3 (collector.py:203), so the default path always TypeErrors and is reported as INGEST_FAILED/degraded.",
+        "Collector docstring promises on_frame 'must durably spool before returning' and an optional on_session, but there is no on_session parameter and Pipeline.on_frame only queues and returns 'queued' (pipeline.py:46-51).",
+        "restore_database docstring claims spool replay 'only when the source identity still matches (same DB lineage)', but backup.py:58-64 instead flushes, checkpoints to spool size and compacts, with no identity check or replay; pipeline.db also still references the replaced/closed Database until _start_collector recreates it.",
+        "Framer only flags oversized when no newline is buffered (collector.py:47-56): a >64KiB frame terminated by newline is delivered as a normal frame, violating MAX_FRAME quarantine contract.",
+        "Pipeline.flush() waits with timeout=60 and silently returns on timeout (pipeline.py:53-58), so callers (backup, close, restore) cannot tell whether frames were actually committed.",
+        "IPC read_message is annotated -> dict|None but returns whatever json.loads yields (list/int/str possible), and callers immediately call request.get(...); validate_config assumes cfg values are str/int and crashes on non-string pbx_ip from IPC params.",
+        "validate_session mutates state (touches last-activity, deletes expired) behind a predicate name; ServiceCore config.get returns the live self.config dict to in-process callers."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "contract_coherence": {
+      "dimension_character": "Stated contracts are unusually well documented and error-code conventions are consistent across auth, backup, parser and IPC. But several documented promises are not honored in code: the Collector default callback arity, durable-spool-before-return, restore lineage/replay, MAX_FRAME, and flush completion all diverge from their docstrings.",
+      "score_rationale": "Above 60 because the common paths honor their contracts and failures use stable codes, but below 80 because a developer trusting the docstrings would be misled in exactly the durability/restore paths where correctness matters most. Low-70s, conservatively."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "contract_coherence",
+      "identifier": "collector_default_on_frame_arity",
+      "summary": "Default on_frame takes 2 args but _deliver passes 3",
+      "related_files": [
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "collector.py:70 default lambda payload,peer; collector.py:203 calls self.on_frame(frame, peer_ip, force_quarantine)",
+        "TypeError is caught by _deliver's broad except and misreported as INGEST_FAILED/degraded, masking the contract bug"
+      ],
+      "suggestion": "Change default to lambda payload, peer, force_quarantine=False: 'accepted' and type the callback.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "callback_contract_drift"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "collector_docstring_vs_pipeline",
+      "summary": "Collector docstring promises durable spool + on_session; neither exists",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "collector.py:62-64 docstring; no on_session parameter in __init__",
+        "pipeline.py on_frame queues in memory and returns 'queued'; durability happens later in the worker batch"
+      ],
+      "suggestion": "Rewrite the docstring to the real contract (queue + group-commit window) or make on_frame spool synchronously; remove on_session mention.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "callback_contract_drift"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "restore_lineage_claim_unimplemented",
+      "summary": "Restore docstring claims identity-checked spool replay that code does not do",
+      "related_files": [
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "backup.py:45-48 docstring vs 58-64 flush+checkpoint-to-size+compact with no identity comparison",
+        "After DB swap, core.pipeline.db still points at the old closed Database until _start_collector runs; if restored config has no pbx_ip, the stale pipeline remains"
+      ],
+      "suggestion": "Either implement lineage check/replay or correct the docstring, and always close/recreate pipeline (or rebind pipeline.db) after restore regardless of collector restart.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "restore_contract"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "framer_max_frame_bypass",
+      "summary": "Oversized newline-terminated frames bypass MAX_FRAME quarantine",
+      "related_files": [
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "Framer.feed sets oversized only when find(b'\\n')<0 and buffer>max_frame; a 1MiB line ending in \\n is returned as a normal frame"
+      ],
+      "suggestion": "Check frame length before appending and flag oversized regardless of terminator.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "framing_contract"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "flush_timeout_silent",
+      "summary": "Pipeline.flush silently returns after 60s without signalling incomplete commit",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "pipeline.py:53-58 done.wait(timeout=60) ignores the boolean result; backup/restore/close proceed as if drained"
+      ],
+      "suggestion": "Return bool/raise on timeout and have backup/restore abort or warn when flush did not complete.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "durability_contract"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "ipc_unvalidated_json_shape",
+      "summary": "read_message/validate_config assume dict/str shapes IPC peers may not send",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "ipc.py:28-38 returns json.loads result annotated dict|None; _handle and serve_named_pipe call request.get",
+        "service_core.validate_config calls .strip() on cfg pbx_ip/bind_ip and isinstance(port,int) accepts bool; non-string IPC params raise AttributeError -> INTERNAL_ERROR"
+      ],
+      "suggestion": "Validate request is a dict and config field types (reject bool port, non-str IPs) returning INVALID_INPUT/INVALID_* codes.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "boundary_validation"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Docstrings written for the intended design were not updated when implementation chose queue/group-commit and checkpoint-discard semantics",
+      "Callback/boundary shapes are untyped, so arity and JSON-shape drift is invisible to tooling"
+    ],
+    "likely_symptoms": [
+      "collector_default_on_frame_arity",
+      "collector_docstring_vs_pipeline",
+      "restore_lineage_claim_unimplemented",
+      "framer_max_frame_bypass",
+      "flush_timeout_silent",
+      "ipc_unvalidated_json_shape"
+    ],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "contract_coherence": {
+      "add": [
+        {
+          "header": "Consistent error-code conventions",
+          "description": "Auth, backup, collector and ServiceCore consistently return stable machine-readable codes instead of raising or returning bare None on expected failures.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Parser never invents data",
+          "description": "parse_record returns ParseResult(None, code) for bad input and None for missing optional fields, matching its documented conservative contract.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

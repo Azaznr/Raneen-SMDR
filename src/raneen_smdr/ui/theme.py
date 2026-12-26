@@ -94,6 +94,12 @@ def stylesheet(mode: str, rtl: bool = True) -> str:
     QLabel#emptyTitle {{ font-size: 15px; font-weight: 700;
         color: {t['muted']}; }}
     QLabel#emptyHint {{ color: {t['muted']}; font-size: 12px; }}
+    QLabel#emptyIcon {{ font-size: 32px; color: {t['muted']}; }}
+    QLabel#filterLabel {{ font-size: 12px; font-weight: 600;
+        color: {t['muted']}; }}
+    QLabel#detailValue {{ font-size: 13px; font-weight: 600; }}
+    QTextEdit#rawRecord {{ font-family: Consolas, monospace;
+        font-size: 12px; background: {t['sunken']}; }}
 
     /* Cards + KPI */
     QFrame#card {{ background: {t['raised']};
@@ -103,6 +109,43 @@ def stylesheet(mode: str, rtl: bool = True) -> str:
     QLabel#kpiNumber {{ font-size: 28px; font-weight: 700; }}
     QLabel#kpiLabel {{ color: {t['muted']}; font-size: 12px;
         font-weight: 600; }}
+
+    /* Support center: icon chips, channel rows, clickable cards */
+    QLabel#supportIcon {{ background: {t['sidebar']}; color: #ffffff;
+        border-radius: 12px; font-size: 20px; font-weight: 700;
+        padding: 8px 0; }}
+    QLabel#channelIcon {{ background: {t['accent_soft']};
+        color: {t['accent']}; border-radius: 8px; font-size: 16px;
+        font-weight: 700; padding: 4px 0; }}
+    QLabel#channelValue {{ color: {t['accent']}; font-size: 13px;
+        font-weight: 600; }}
+    QPushButton#supportCard {{ background: {t['raised']};
+        border: 1px solid {t['border']}; border-radius: 12px;
+        padding: 16px; text-align: {align}; }}
+    QPushButton#supportCard:hover {{ background: {t['hover']};
+        border-color: {t['accent']}; }}
+    QPushButton#supportCard:focus {{ border: 1px solid {t['focus']}; }}
+    QFrame#privacyCard {{ background: {t['accent_soft']};
+        border: 1px solid {t['border']}; border-radius: 12px; }}
+    QScrollArea {{ border: none; background: transparent; }}
+
+    /* About: body text, flow diagram chips, license rows */
+    QLabel#bodyText {{ font-size: 13px; }}
+    QLabel#flowChip {{ background: {t['accent_soft']};
+        color: {t['accent']}; border: 1px solid {t['border']};
+        border-radius: 12px; padding: 12px 8px; font-size: 12px;
+        font-weight: 700; }}
+    QLabel#flowArrow {{ color: {t['accent']}; font-size: 16px;
+        font-weight: 700; }}
+    QPushButton#accordionHeader {{ background: transparent;
+        border: none; padding: 4px 0; text-align: {align};
+        font-size: 15px; font-weight: 700; color: {t['text']}; }}
+    QPushButton#accordionHeader:hover {{ background: transparent;
+        color: {t['accent']}; border: none; }}
+    QPushButton#accordionHeader:focus {{ border: 1px solid {t['focus']};
+        border-radius: 8px; }}
+    QLabel#licenseRow {{ font-size: 12px; padding: 4px 0;
+        border-bottom: 1px solid {t['border']}; }}
 
     /* Buttons: one primary, secondary outline, danger soft */
     QPushButton {{ background: {t['raised']};
@@ -201,6 +244,9 @@ def stylesheet(mode: str, rtl: bool = True) -> str:
     QLabel#badgeInfo {{ border-radius: 999px; padding: 4px 12px;
         font-size: 12px; font-weight: 600;
         background: {t['info_soft']}; color: {t['info_ink']}; }}
+    QLabel#badgeNeutral {{ border-radius: 999px; padding: 4px 12px;
+        font-size: 12px; font-weight: 600;
+        background: {t['sunken']}; color: {t['muted']}; }}
     QLabel#bannerWarn {{ background: {t['warning_soft']};
         color: {t['warning_ink']}; border: 1px solid {t['warning']};
         border-radius: 8px; padding: 8px 12px; }}
@@ -214,9 +260,47 @@ def stylesheet(mode: str, rtl: bool = True) -> str:
         color: {t['info_ink']}; border: 1px solid {t['info']};
         border-radius: 8px; padding: 8px 12px; }}
 
-    /* Dialogs, menus, scrollbars */
+    /* Settings groups: functional cards, unified field rhythm */
+    QGroupBox {{ background: {t['raised']};
+        border: 1px solid {t['border']}; border-radius: 12px;
+        margin-top: 12px; padding: 16px; font-weight: 700; }}
+    QGroupBox::title {{ subcontrol-origin: margin;
+        subcontrol-position: top {align}; padding: 0 8px;
+        color: {t['text']}; }}
+
+    /* Dialogs, menus, scrollbars. Dialogs are separate top-level
+       windows: they must carry their own surface + ink in BOTH
+       modes (owner screenshot: black QMessageBox, navy text).
+       The stylesheet is also applied at QApplication level so
+       every popup inherits it. */
+    QDialog, QMessageBox, QFileDialog, QInputDialog {{
+        background: {t['surface']}; color: {t['text']}; }}
+    QDialog QWidget, QMessageBox QWidget, QFileDialog QWidget {{
+        color: {t['text']}; }}
+    QDialog QLabel, QMessageBox QLabel, QFileDialog QLabel {{
+        color: {t['text']}; background: transparent; }}
     QDialog QLabel#dialogTitle {{ font-size: 16px; font-weight: 700; }}
     QMessageBox QLabel {{ font-size: 14px; }}
+    QMessageBox QLabel#qt_msgbox_label,
+    QMessageBox QLabel#qt_msgbox_informativelabel {{
+        color: {t['text']}; }}
+    QMessageBox QPushButton, QDialog QPushButton {{
+        background: {t['raised']}; color: {t['text']};
+        border: 1px solid {t['border']}; border-radius: 8px;
+        padding: 8px 16px; min-width: 88px; }}
+    QMessageBox QPushButton:hover, QDialog QPushButton:hover {{
+        background: {t['hover']}; border-color: {t['border_strong']}; }}
+    QMessageBox QPushButton:default {{ background: {t['accent']};
+        color: {t['on_accent']}; border-color: {t['accent']};
+        font-weight: 700; }}
+    QFileDialog QListView, QFileDialog QTreeView,
+    QDialog QListView, QDialog QTreeView {{
+        background: {t['raised']}; color: {t['text']};
+        border: 1px solid {t['border']}; border-radius: 8px;
+        selection-background-color: {t['accent_soft']};
+        selection-color: {t['text']}; }}
+    QDialog QTextEdit, QDialog QTextBrowser {{
+        background: {t['raised']}; color: {t['text']}; }}
     QMenu {{ background: {t['raised']}; border: 1px solid {t['border']};
         border-radius: 8px; padding: 4px; }}
     QMenu::item {{ padding: 8px 16px; border-radius: 4px; }}

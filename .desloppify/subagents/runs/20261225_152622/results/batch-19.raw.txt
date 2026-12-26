@@ -1,0 +1,164 @@
+{
+  "batch": "logic_clarity",
+  "batch_index": 19,
+  "assessments": {
+    "logic_clarity": 71.5
+  },
+  "dimension_notes": {
+    "logic_clarity": {
+      "evidence": [
+        "Control flow is generally readable: guard clauses in parser/auth/service_core, explicit state strings, bounded backoff in collector connect loop, and comments explaining idle-connection and checkpoint logic.",
+        "main_window.refresh_logs maps collector state 'connected' to the degraded label: the allowlist contains 'connected_state' (the i18n key) instead of 'connected' (the state value), lines 604-608.",
+        "MainWindow._export_rows loops while len(rows)<total extending by page; if a page returns zero rows (auth expiry/error), it loops forever re-querying.",
+        "Pipeline._process advance_checkpoint parameter is dead: every caller passes False, and the True branch checkpoints to spool.size() without db.sync(), contradicting _advance_checkpoint's durability order.",
+        "Pipeline worker sentinel handling: a None item encountered mid-batch breaks the inner loop but is consumed, so the worker does not exit and blocks on the next get; close() relies on flush barrier ordering to avoid this.",
+        "apply_language clears and refills mode/appearance/direction/status combos, resetting user selections to the first item (e.g. mode back to receive, appearance to system) without restoring currentData.",
+        "Dead/no-op code: scripts/service_entry.py:11 sys.argv=[sys.argv[0]]+sys.argv[1:] is an identity assignment; __main__.py:63 setdefault('QT_QPA_PLATFORM','') sets an empty platform name.",
+        "Framer oversized check only fires without a newline, and _duration accepts >3 colon parts by silently using the last three and truncates float seconds via int(float())."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "logic_clarity": {
+      "dimension_character": "Most logic provably does what it claims, with clear guards and well-commented durability ordering in pipeline/spool/db. The defects are edge-path logic slips: a wrong state-string mapping, an export loop with no progress guarantee, dead checkpoint/sentinel paths, and combo-reset side effects on language change.",
+      "score_rationale": "Above 60 because core ingest/query logic is sound and readable, but below 80 because several user-visible paths (connected badge, export, language switch) misbehave in ordinary use. Low-70s on mixed evidence."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "logic_clarity",
+      "identifier": "connected_state_label_mismatch",
+      "summary": "Connected collector state is displayed as degraded",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "collector sets stats.state='connected'; main_window allowlist checks 'connected_state' (i18n key) so 'connected' falls through to t('degraded')"
+      ],
+      "suggestion": "Map state->i18n key explicitly, e.g. {'connected':'connected_state',...}, and default unknown states to degraded.",
+      "confidence": "high",
+      "impact_scope": "local",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "state_string_drift"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "export_rows_no_progress_loop",
+      "summary": "_export_rows can loop forever when a page returns no rows",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "while len(rows)<total: extend with page rows; no check that result ok or rows non-empty, page increments unboundedly on error/auth expiry"
+      ],
+      "suggestion": "Break/return on not ok or empty page and surface the error to the export caller.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "loop_progress"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "dead_advance_checkpoint_path",
+      "summary": "Pipeline._process advance_checkpoint branch is dead and unsafe if used",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "All callers pass advance_checkpoint=False; True branch set_checkpoint(spool.size()) without db.sync(), unlike _advance_checkpoint which syncs first"
+      ],
+      "suggestion": "Remove the parameter and branch; always advance via _advance_checkpoint.",
+      "confidence": "high",
+      "impact_scope": "local",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "dead_paths"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "pipeline_sentinel_consumed_mid_batch",
+      "summary": "Worker consumes close sentinel mid-batch and keeps running",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "_run inner loop breaks on item None but does not return; sentinel is lost and worker blocks on next queue.get()"
+      ],
+      "suggestion": "Track a stop flag when sentinel is seen mid-batch and return after committing the batch.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "loop_progress"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "apply_language_resets_selections",
+      "summary": "Language switch resets mode/appearance/filter combo selections",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "apply_language combo.clear()+addItem for setup_mode/cfg_mode/gen_appearance/f_direction/f_status without saving/restoring currentData; save_general then leaves appearance showing system"
+      ],
+      "suggestion": "Save currentData before clear and restore index by data after refill.",
+      "confidence": "high",
+      "impact_scope": "local",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "ui_state_logic"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "noop_entry_and_env_lines",
+      "summary": "No-op argv reassignment and empty QT_QPA_PLATFORM setdefault",
+      "related_files": [
+        "scripts/service_entry.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "service_entry.py:11 identity slice assignment; __main__.py:63 setdefault QT_QPA_PLATFORM to '' (empty platform name) before importing QApplication"
+      ],
+      "suggestion": "Delete both lines, or set a real platform value only when intentionally overriding.",
+      "confidence": "medium",
+      "impact_scope": "local",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "dead_paths"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Stringly-typed states/keys drift between producer (collector) and consumer (UI i18n)",
+      "Loops assume progress (export paging, flush barrier) without explicit progress/timeout checks"
+    ],
+    "likely_symptoms": [
+      "connected_state_label_mismatch",
+      "export_rows_no_progress_loop",
+      "dead_advance_checkpoint_path",
+      "pipeline_sentinel_consumed_mid_batch",
+      "apply_language_resets_selections",
+      "noop_entry_and_env_lines"
+    ],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "logic_clarity": {
+      "add": [
+        {
+          "header": "Guard-clause parser and auth flow",
+          "description": "parse_record and AuthService use early returns with explicit error codes, keeping the happy path flat and auditable.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Durability ordering is commented and followed",
+          "description": "Pipeline advances the spool checkpoint only after db.sync(), with the reason stated at the call site.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

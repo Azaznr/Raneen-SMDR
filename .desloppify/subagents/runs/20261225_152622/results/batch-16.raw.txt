@@ -1,0 +1,141 @@
+{
+  "batch": "initialization_coupling",
+  "batch_index": 16,
+  "assessments": {
+    "initialization_coupling": 77.5
+  },
+  "dimension_notes": {
+    "initialization_coupling": {
+      "evidence": [
+        "No module reads environment variables at import time; windows_service.default_data_dir() reads ProgramData only when called, and __main__ defers Qt/pywin32/service imports into main() with documented PyInstaller reasons.",
+        "ServiceCore.__init__ (service_core.py:57-74) explicitly orders directories -> Database -> Spool -> AuthService -> config, so ownership/boot order is readable in one place.",
+        "Pipeline.__init__ (pipeline.py:29-43) starts its worker thread in the constructor, after which ServiceCore assigns pipeline.session_id and calls replay_pending() (service_core.py:97-100): a two-step init where the object is live before fully configured.",
+        "scripts/checksum.py executes file I/O at module scope with no __main__ guard, so importing it reads/writes files and requires sys.argv[1].",
+        "Repeated function-level imports of db.utc_now (auth.py:83,151,166; collector.py:217) and db.Database (backup.py:72,90, despite backup.py:10 already importing SCHEMA_VERSION from .db) hide no real cycle: db.py imports neither auth, collector, nor backup.",
+        "Module-level mutable tables (DEFAULT_CONFIG, STRINGS, TOKENS, COLUMNS, FIELD_NAMES, MIGRATIONS) are treated as constants and DEFAULT_CONFIG is copied via {**DEFAULT_CONFIG, ...}, but none is frozen/typed as Final, so any importer could mutate shared state.",
+        "auth.py:17-23 creates the Argon2 PasswordHasher singleton at import and swallows any Exception into HAS_ARGON2=False, coupling import to optional-dependency probing; windows_service.py defines service_main twice (pywin32 and fallback) at import."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "initialization_coupling": {
+      "dimension_character": "Boot order is mostly explicit and deliberate: lazy platform imports are documented, ServiceCore owns construction order, and there are no import-time DB/network/env reads in the package. The drag is constructor side effects (Pipeline thread, Database migration, Spool file creation, MainWindow health IPC) plus stale lazy-import shims and one script with import-time file I/O.",
+      "score_rationale": "This is above the 60 anchor because a developer can trace startup from __main__/ServiceCore without hidden global registries, but below solid-80 because Pipeline is live before session assignment/replay and several dual-path/lazy-import leftovers remain. Mixed evidence, so scored conservatively in the high 70s."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "pipeline_thread_in_constructor",
+      "summary": "Pipeline starts worker thread in __init__ before session_id/replay are set",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "pipeline.py:429-431 (file-local 41-43) starts daemon worker in __init__",
+        "service_core.py:97-100 constructs Pipeline, then assigns session_id, then replay_pending(); frames queued in between would ingest with session_id=None"
+      ],
+      "suggestion": "Add Pipeline.start() called after session_id assignment and replay, or pass session_id into the constructor; keep construction side-effect-free.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "constructor_side_effects"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "checksum_import_side_effect",
+      "summary": "scripts/checksum.py does file I/O at import time",
+      "related_files": [
+        "scripts/checksum.py"
+      ],
+      "evidence": [
+        "checksum.py:2-7 reads sys.argv[1], reads the file, writes .sha256 and prints at module scope with no main()/__main__ guard"
+      ],
+      "suggestion": "Wrap in main(argv) under if __name__ == '__main__'.",
+      "confidence": "high",
+      "impact_scope": "local",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "constructor_side_effects"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "stale_lazy_import_shims",
+      "summary": "Function-level db imports remain where no import cycle exists",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py imports .db.utc_now inside three methods; collector.py:217 inside _deliver; backup.py imports .db.Database inside restore_database while already importing SCHEMA_VERSION from .db at top level",
+        "db.py imports only stdlib, so none of these deferrals breaks a cycle (unlike the justified Qt/pywin32/openpyxl deferrals)"
+      ],
+      "suggestion": "Hoist utc_now/Database to top-level imports in auth/collector/backup; keep only platform/optional-dependency lazy imports.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "half_migrated_imports"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "mutable_module_tables_unfrozen",
+      "summary": "Shared config/string/token tables are mutable module globals",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/i18n.py",
+        "src/raneen_smdr/ui/theme.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG (service_core.py:20), STRINGS, TOKENS, COLUMNS are plain dict/list globals; correctness relies on every consumer copying (ServiceCore does) and nobody mutating"
+      ],
+      "suggestion": "Annotate as Final and/or wrap in MappingProxyType/tuple so the constant contract is enforced, not conventional.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "shared_mutable_state"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Constructor side effects (thread/DB/spool/IPC) make two-step initialization normal",
+      "Lazy imports added for platform reasons were copied to intra-package imports where no cycle exists"
+    ],
+    "likely_symptoms": [
+      "pipeline_thread_in_constructor",
+      "checksum_import_side_effect",
+      "stale_lazy_import_shims",
+      "mutable_module_tables_unfrozen"
+    ],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "initialization_coupling": {
+      "add": [
+        {
+          "header": "Explicit ServiceCore construction order",
+          "description": "ServiceCore.__init__ sequences directories, Database, Spool, AuthService and config in one readable place, so boot dependencies are discoverable without tracing globals.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Documented lazy platform imports",
+          "description": "Qt, pywin32, openpyxl and entry-point imports are deferred with comments explaining the PyInstaller/Windows reason, keeping headless import cheap and safe.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No import-time environment reads",
+          "description": "Environment access happens inside functions (default_data_dir, __main__), so importing modules in tests does not depend on ambient env.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

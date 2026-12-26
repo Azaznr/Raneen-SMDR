@@ -1,0 +1,129 @@
+Raneen SMDR — اتفاقية ترخيص الاستخدام المجاني (Freeware)
+Raneen SMDR — Freeware License Agreement
+
+================================================================
+النسخة العربية
+================================================================
+
+Raneen SMDR برنامج مجاني الاستخدام (Freeware) مملوك لمالكه، وليس
+برنامجًا مفتوح المصدر. جميع الحقوق محفوظة. باستخدامك هذا البرنامج
+أو تثبيته أو توزيعه فأنت توافق على هذه الاتفاقية.
+
+1. منح الاستخدام
+يمنحك مالك البرنامج ترخيصًا غير حصري وغير قابل للتنازل لاستخدام
+Raneen SMDR مجانًا، بما في ذلك الاستخدام التجاري والداخلي داخل
+المنشآت، على أي عدد من الأجهزة، دون تفعيل أو تسجيل أو رسوم.
+
+2. التوزيع
+يجوز لك توزيع ملف التثبيت الرسمي كما هو دون أي تعديل، بشرط:
+- عدم تقاضى أي مقابل مالي عن البرنامج نفسه.
+- الإبقاء على اسم البرنامج وشعاره وملفات الترخيص والإشعارات كما هي.
+- عدم الإيحاء بأنك مالك البرنامج أو مطوّره أو وكيل رسمي له.
+لا يجوز توزيع نسخ معدّلة، ولا إعادة تغليف البرنامج ضمن منتج آخر،
+ولا تقديمه كخدمة مدفوعة بحد ذاته دون إذن كتابي مسبق من المالك.
+
+3. القيود
+لا يجوز لك:
+- بيع البرنامج أو تأجيره أو ترخيصه من الباطن مقابل عوض.
+- تعديل البرنامج أو ترجمته أو إنشاء أعمال مشتقة منه.
+- الهندسة العكسية أو فك التجميع أو محاولة استخراج الشيفرة المصدرية،
+  إلا بالقدر الذي يسمح به القانون صراحة ولا يمكن التنازل عنه.
+- إزالة أو تغيير إشعارات حقوق الملكية أو العلامة التجارية أو
+  الشعار أو ملفات الترخيص المرفقة.
+
+4. الملكية
+البرنامج وشيفرته وتصميمه وشعاره وعلامته ملك لمالك المنتج. هذا
+الترخيص يمنح حق الاستخدام فقط، ولا ينقل أي ملكية أو حقوق ملكية
+فكرية، ولا يمنح أي حق في الشيفرة المصدرية.
+
+5. مكونات الطرف الثالث
+يتضمن البرنامج مكونات مفتوحة المصدر خاضعة لتراخيصها الخاصة
+(مثل PySide6/Qt وفق LGPL-3.0)، وهي موثقة في ملف
+THIRD_PARTY_NOTICES المرفق. لا تغيّر هذه الاتفاقية أي حق تمنحه
+تلك التراخيص في مكوناتها، ولا تمتد قيودها إلى تلك المكونات.
+
+6. إخلاء المسؤولية
+يُقدَّم البرنامج «كما هو» دون أي ضمان صريح أو ضمني، بما في ذلك
+ضمان الملاءمة لغرض معين أو خلوه من الأخطاء أو استمرار توفره.
+لا يتحمل المالك المسؤولية عن أي أضرار مباشرة أو غير مباشرة تنشأ
+عن استخدام البرنامج أو تعذر استخدامه، بما في ذلك فقدان سجلات
+المكالمات أو البيانات، وذلك بالقدر الذي يسمح به القانون. أنت
+مسؤول عن النسخ الاحتياطي لبياناتك والتحقق من ملاءمة البرنامج
+لبيئتك قبل الاعتماد عليه.
+
+7. العلامات التجارية
+Avaya وAvaya IP Office علامتان تجاريتان مملوكتان لمالكيهما.
+Raneen SMDR منتج مستقل، وليس منتجًا رسميًا من Avaya ولا معتمدًا
+منها ما لم يُوثَّق خلاف ذلك كتابة.
+
+8. الإنهاء
+ينتهي هذا الترخيص تلقائيًا عند مخالفة أي من شروطه، ويجب عندها
+التوقف عن استخدام البرنامج وتوزيعه.
+
+================================================================
+English Version
+================================================================
+
+Raneen SMDR is proprietary freeware owned by its owner. It is NOT
+open-source software. All rights are reserved. By installing,
+using, or distributing this software you agree to this agreement.
+
+1. Grant of Use
+The owner grants you a non-exclusive, non-transferable license to
+use Raneen SMDR free of charge, including commercial and internal
+organizational use, on any number of devices, with no activation,
+registration, or fees.
+
+2. Distribution
+You may distribute the official installer exactly as provided,
+without modification, provided that:
+- you charge no fee for the software itself;
+- the product name, logo, license files, and notices remain intact;
+- you do not imply that you own or developed the software or are
+  its official agent.
+You may not distribute modified copies, repackage the software
+inside another product, or offer it as a paid service in itself
+without the owner's prior written permission.
+
+3. Restrictions
+You may not:
+- sell, rent, lease, or sublicense the software for consideration;
+- modify, translate, or create derivative works of the software;
+- reverse engineer, decompile, or attempt to extract the source
+  code, except to the extent expressly permitted by applicable law
+  that cannot be waived;
+- remove or alter copyright notices, trademarks, the logo, or the
+  bundled license files.
+
+4. Ownership
+The software, its code, design, logo, and brand are owned by the
+product owner. This license grants a right of use only; it
+transfers no ownership or intellectual-property rights and grants
+no rights in the source code.
+
+5. Third-Party Components
+The software includes open-source components under their own
+licenses (such as PySide6/Qt under LGPL-3.0), documented in the
+bundled THIRD_PARTY_NOTICES file. This agreement does not alter
+any rights those licenses grant in their components, and its
+restrictions do not extend to those components.
+
+6. Disclaimer of Warranty and Liability
+The software is provided "as is", without warranty of any kind,
+express or implied, including fitness for a particular purpose,
+freedom from errors, or continued availability. To the extent
+permitted by law, the owner is not liable for any direct or
+indirect damages arising from the use of, or inability to use,
+the software, including loss of call records or data. You are
+responsible for backing up your data and verifying the software
+suits your environment before relying on it.
+
+7. Trademarks
+Avaya and Avaya IP Office are trademarks belonging to their owners.
+Raneen SMDR is an independent product; it is not an official Avaya
+product and is not endorsed by Avaya unless documented otherwise.
+
+8. Termination
+This license terminates automatically if you breach any of its
+terms, whereupon you must stop using and distributing the
+software.

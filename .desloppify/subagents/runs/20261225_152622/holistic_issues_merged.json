@@ -1,0 +1,2346 @@
+{
+  "assessments": {
+    "abstraction_fitness": {
+      "score": 73.5,
+      "components": [
+        "Abstraction Leverage",
+        "Indirection Cost",
+        "Interface Honesty",
+        "Delegation Density",
+        "Definition Directness",
+        "Type Discipline"
+      ],
+      "component_scores": {
+        "Abstraction Leverage": 76.0,
+        "Indirection Cost": 82.0,
+        "Interface Honesty": 66.0,
+        "Delegation Density": 88.0,
+        "Definition Directness": 74.0,
+        "Type Discipline": 56.0
+      }
+    },
+    "ai_generated_debt": 87.5,
+    "api_surface_coherence": 77.5,
+    "authorization_consistency": 82.5,
+    "contract_coherence": 70.5,
+    "convention_outlier": 81.0,
+    "cross_module_architecture": 77.5,
+    "dependency_health": 76.5,
+    "design_coherence": 74.0,
+    "error_consistency": 73.5,
+    "high_level_elegance": 78.5,
+    "incomplete_migration": 83.0,
+    "initialization_coupling": 77.5,
+    "logic_clarity": 71.5,
+    "low_level_elegance": 70.5,
+    "mid_level_elegance": 67.5,
+    "naming_quality": 83.0,
+    "package_organization": 81.5,
+    "test_strategy": 65.5,
+    "type_safety": 66.5
+  },
+  "dimension_notes": {
+    "cross_module_architecture": {
+      "evidence": [
+        "Documented chain collector->spool->parser->db->service_core->ipc->ui is real: pipeline.py imports only db/parser/spool, collector imports no package module at top level, ui imports reports/i18n/theme (4 edges ui->core).",
+        "db.py is the hub (5 importers, 522 LOC) partly because utc_now() lives there: auth.py (3 function-level 'from .db import utc_now'), collector.py:217 and pipeline.py import a time helper from the persistence module.",
+        "auth.py reaches through Database internals throughout: self.db.conn.execute(...) and 'with self.db._lock, self.db.conn' at lines 74-168, so there is no repository boundary for the account table.",
+        "backup.restore_database(core,...) mutates the orchestrator's internals: core.collector/pipeline/spool/db/auth.db/config and calls private core._start_collector() twice (backup.py:54-94); service_core.py:201 imports it back function-level, a two-way coupling.",
+        "GUI boundary leaks in local mode: main_window.py:756/783 hasattr(self.backend,'core') then self.backend.core.db.backup_to(path) and restore_database(self.backend.core,...), contradicting the module docstring/ARCHITECTURE.md 'GUI never opens SQLite' (true only for PipeBackend).",
+        "reports.py (core package) imports PySide6.QtGui/QPdfWriter inside export_pdf (138-139), so a non-UI layer depends on Qt; ui/main_window.py also imports ..reports directly, bypassing the IPC op surface for export.",
+        "db.py:370 function-level 'from .parser import normalize_number' makes persistence depend on parser vocabulary; no cycle today (parser imports nothing internal) but direction is upward.",
+        "ipc.py duplicates protocol handling for loopback IpcServer._handle (73-107) and serve_named_pipe (228-282): same INVALID_INPUT/INCOMPATIBLE_VERSION/INTERNAL_ERROR/request_id logic in two transports."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "high_level_elegance": {
+      "evidence": [
+        "Top level maps to domain capabilities: collector/spool/parser/pipeline/db/auth/backup/reports/ipc/service_core, one responsibility each, flat package of 14 modules + ui/ (i18n, theme, main_window).",
+        "README/ARCHITECTURE/AGENTS agree with runtime: two screens, GUI-via-IPC, row=leg, version 0.9.1-rc.2 consistently in README, pyproject (0.9.1rc2) and __init__.VERSION; ADRs record independence/stack/row-is-leg/dedup.",
+        "Size is concentrated: ui/main_window.py 819 LOC (~21% of 3837) holds both backends, 4 pages, i18n application, export/print, backup/restore staging and diagnostics; db.py 522 LOC holds schema+migrations+ingest+query+summary+settings+backup+retention.",
+        "ServiceCore.handle (service_core.py:119-176) is a 17-op dispatch of lambdas mixing auth gating, config, calls, data and diagnostics; ownership of 'what ops exist' is one long method.",
+        "Dev-only pieces ship in the production package: simulator.py (mock PBX) and windows_service console fallback sit beside collector/db, while tools/benchmark.py and scripts/ launchers live outside; docs are split between 12 root *.md reports and docs/ + docs/adr with ADR numbering jumping 004->012.",
+        "Public surface is implicit: no __all__ anywhere, ui/__init__.py empty, package __init__ only constants; callers import deep paths (raneen_smdr.ui.main_window, .db.utc_now)."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "convention_outlier": {
+      "evidence": [
+        "Strong base conventions: snake_case functions/PascalCase classes everywhere (packet census 128 snake_case, 2 PascalCase outliers are Qt-style), every production module has a docstring and 'from __future__ import annotations', relative imports inside package, absolute only in scripts/ launchers with explained PyInstaller rationale.",
+        "scripts/checksum.py is a style island: 'import hashlib, pathlib, sys' on one line, top-level code, no main guard/docstring structure, unlike the three documented *_entry.py launchers beside it.",
+        "Function-level stdlib imports in main_window.py (shutil:755, os/shutil/uuid:789-791, json:816) break the top-of-module convention used elsewhere; only platform/optional imports are deferred elsewhere, with comments.",
+        "Annotation density is an island: auth 9/11 and service_core 11/14 defs annotated vs main_window 2/34, reports 1/5, pipeline 2/10, spool 2/8, windows_service 1/7.",
+        "Return-shape conventions diverge by module: str|None error (auth/service_core validate_*), tuple[bool,str] (backup/collector.test_bind), tuple[token,error] (auth.login), dict {ok,error} (service_core.handle/ipc), ParseResult (parser), raises (spool.SpoolFull, ipc ConnectionError).",
+        "Import ordering slips: pipeline.py 'import queue, shutil, threading, os' unsorted; service_core/backup defer stdlib datetime/socket imports mid-function without the guard rationale other deferred imports carry.",
+        "recv_exact is re-implemented as a nested function in ipc.py IpcClient.call and IpcServer._handle (and pipe client), instead of one shared helper following the module's encode_message/read_message pattern."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "error_consistency": {
+      "evidence": [
+        "Deliberate core strategy exists: SCREAMING error codes returned not raised (auth/service_core/backup), {ok,error} dicts at IPC boundary, INTERNAL_ERROR without stack traces (ipc.py:99-100,272-273), degraded state + last_error in collector/pipeline instead of silent worker death (collector.py:204-206, pipeline.py:93-95).",
+        "No logging anywhere in src/ (grep logging/getLogger: zero hits): broad 'except Exception' in ipc, backup restore, auth verify and parser CSV discard the exception entirely, so INTERNAL_ERROR/RESTORE_FAILED leave no diagnostic trace beyond type name in two places.",
+        "Silent swallowing with user-visible false success: main_window.backup() ignores OSError copying the .manifest.json (770-771) then shows 'saved'; a backup without manifest later restores without checksum/schema checks (validate_backup only checks manifest if present).",
+        "UI error presentation is inconsistent: some paths translate (service_unavailable) while change_password/backup/restore show raw codes via str(result.get('error')) (main_window.py:746-748,765,808) and export shows str(exc) (667-668).",
+        "Unhandled I/O in UI paths: restore() shutil.copyfile staging (797-801) and diagnostics() open/write (817-819) have no try, unlike export() which catches Exception; diagnostics also writes result without checking ok.",
+        "auth.py:22 broad 'except Exception' around argon2 import silently falls back to PBKDF2 (HAS_ARGON2 never surfaced in status/diagnostics), masking a broken shipped dependency as a weaker hash choice; verify_password except Exception -> False hides corrupt-hash vs mismatch.",
+        "Mixed strategies at same layer: spool raises SpoolFull, ipc raises ConnectionError/ValueError(REQUEST_TOO_LARGE) but read_message returns None on truncation, reports raises InterruptedError('export cancelled'), db raises RuntimeError on migration, while neighbours return codes.",
+        "validate_backup leaks file handles: json.load(open(...)) and open(path,'rb').read() at backup.py:19-20 without context managers; spool.checkpoint() returns 0 on OSError/ValueError (69-70) with no signal that checkpoint was corrupt vs absent."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "naming_quality": {
+      "evidence": [
+        "Domain names predict behaviour: parse_record, normalize_number, ingest_frame, replay_pending, compact_if_drained, validate_backup, restore_database, test_bind, ensure_source, apply_retention; module names (collector/spool/parser/pipeline) match ARCHITECTURE.md vocabulary.",
+        "validate_* prefix is overloaded with three contracts: validate_password/validate_config -> error str|None, validate_backup -> tuple[bool,str], validate_session -> bool (and it mutates session last-seen, so it is not a pure check).",
+        "Generic verbs at key seams: ServiceCore.handle(op,...) (service_core.py:119), backend/client call(op) x4, MainWindow.export(kind), do_login/do_setup, Translator.t(key); handle/call are the most-trafficked names in the system.",
+        "test_* names in production code: collector.test_bind and MainWindow.test_connection read as pytest tests and can be collected if imported into a test module.",
+        "Noun/verb ambiguity: Database.stats()/summary(), Spool.size()/checkpoint() (getter vs action), MainWindow.backup()/restore()/diagnostics() (actions named as nouns), Framer.leftover() and ParseResult.ok property.",
+        "Abbreviations mostly domain-standard (smdr, ipc, db, cfg, exc) but tr for Translator (main_window self.tr, colliding with Qt's tr() convention), fh, and single-letter t() require local knowledge.",
+        "Honest naming where it matters: suspected_repeat, force_quarantine, include_unresolved_time, already_listening detail and 'listening is not proof of PBX delivery' notes avoid overstating semantics."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "abstraction_fitness": {
+      "evidence": [
+        "Flat bounded modules (parser/collector/spool/pipeline/db/auth/ipc/reports) with no Protocol/base-class layer, no util/god-helper module, and dataclasses ParsedLeg/ParseResult/CallFilter/CollectorStats where shape matters",
+        "Only pass-through-like wrapper found is Framer.leftover()->bytes(buffer), which is a real encapsulation boundary, not forwarding ceremony",
+        "Counterweight: config/params/rows/status are plain dicts across service_core.py (47 .get calls), main_window.py (47), ipc.py and reports.py; backend/core/db parameters are untyped",
+        "Abstraction leaks: auth.py uses db.conn and db._lock throughout, backup.py rewires core.db/auth/config and calls core._start_collector, service_core reads pipeline._queue, main_window backup/restore branch on hasattr(backend,'core') and call core.db.backup_to/restore_database directly",
+        "Database (522 LOC) spans schema/migrations, ingest/correlation, query/summary, settings, events, stats, backup and retention; MainWindow (819 LOC, ~30 methods) spans four pages plus export/backup/restore/diagnostics"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": "",
+      "sub_axes": {
+        "abstraction_leverage": 76.0,
+        "indirection_cost": 82.0,
+        "interface_honesty": 66.0,
+        "delegation_density": 88.0,
+        "definition_directness": 74.0,
+        "type_discipline": 56.0
+      }
+    },
+    "dependency_health": {
+      "evidence": [
+        "Only five runtime dependencies, each with a clear single purpose: PySide6-Essentials (GUI/PDF/print), argon2-cffi (password hashing), openpyxl (xlsx), tzdata+pywin32 (Windows-only markers in pyproject.toml)",
+        "No duplicate-purpose libraries: stdlib sqlite3/socket/json/csv/zoneinfo do the rest; service/admin PyInstaller specs exclude PySide6, and openpyxl/PySide6 imports in reports.py are lazy",
+        "Main pins are exact (PySide6-Essentials==6.12.1, argon2-cffi==25.1.0, openpyxl==3.1.5) and requirements.lock also pins transitives shiboken6/argon2-cffi-bindings/cffi/pycparser/et-xmlfile",
+        "But the Windows-only deps that production actually runs on are unpinned everywhere: pyproject 'tzdata; sys_platform==win32'/'pywin32; sys_platform==win32' with no version, absent from requirements.lock, and workflow installs 'pywin32 tzdata' unpinned (docs/build-windows-workflow.yml:45)",
+        "requirements.lock is a hand-maintained list with no hashes; build requires setuptools>=68 unpinned and workflow upgrades pip unpinned, so builds are not reproducible byte-for-byte",
+        "auth.py carries a second password-hashing implementation (PBKDF2 fallback) for when argon2 is absent, yet verify_password returns False for $argon2 hashes in that environment, so the fallback only helps fresh installs"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "low_level_elegance": {
+      "evidence": [
+        "Core internals are direct and intention-revealing: parser guard clauses with quality flags, Framer.feed loop, spool append/checkpoint, pipeline batch commit with why-comments (fsync/group-commit measurements)",
+        "Long functions concentrate in UI construction and parsing: MainWindow._settings_page 112 lines, _logs_page 92, apply_language 71 repetitive setText calls, parse_record 116 sequential lines, __main__.main 77",
+        "Duplicated internals: recv_exact closure redefined in IpcServer._handle, IpcClient.call, NamedPipeClient.call and serve_named_pipe; token capture repeated in LocalBackend/IpcClient/NamedPipeClient; collector receive/connect loops duplicate framing+oversized handling",
+        "State is scattered and mutated across threads without local discipline: MainWindow holds dozens of widget attributes plus lazily-created _info_labels via hasattr inside a loop; CollectorStats fields mutated from handler threads; Pipeline.session_id assigned externally by ServiceCore",
+        "Small imprecisions: _duration silently drops extra colon parts (parts[-3:]) and truncates float seconds; backup/db/spool use bare open() without context managers in several places; service_core handle() rebuilds a lambda dispatch dict per call with a tuple-index logout hack"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "mid_level_elegance": {
+      "evidence": [
+        "Conceptual seams are clear: GUI->backend.call(op,params)->ServiceCore.handle with central auth gate and string error codes; collector on_frame->pipeline->spool/db; IPC protocol v1 with request_id and 1 MiB cap; config validate-then-swap with rollback",
+        "Translation is not in one place: UI current_filter builds UTC dates ignoring configured display_timezone, ServiceCore._filter re-extracts defaults, db rows flow as dicts into reports.row_values which re-derives extensions from party devices",
+        "Stringly-typed seam already broken: collector state 'connected' is not in MainWindow.refresh_logs allowlist ('connected_state' is), so connect mode badge falls through to 'degraded'",
+        "Config seam accepts anything: {**config,**params} merges unvalidated keys that persist via set_setting; validate_config checks mode/port/IP/timezone only, retention_days is saved but apply_retention is never called, idle_lock_minutes has no UI and is clamped only on apply",
+        "Export seam bypasses streaming: GUI _export_rows pages calls.query at 500/page accumulating all rows in memory (and loops while len<total with no empty-page exit), although db.iter_calls exists for streamed export and is used only by tests",
+        "Idle-lock seam fights itself: MainWindow._check_idle calls config.get every minute, and validate_session refreshes server-side last-activity on every call, so the poll itself keeps the session alive; GUI activity timestamp updates only on show_page/refresh_logs"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "test_strategy": {
+      "evidence": [
+        "31 tests across 4 files, integration-leaning: real sockets, real SQLite in tmp_path, Qt offscreen UI login/logs, IPC roundtrip, connect/receive modes, crash-replay idempotency, backup/restore via IPC ops, config rollback on port conflict",
+        "No snapshot tests and almost no mocking (MockPbxServer is a real socket server); frozen-entry tests simulate PyInstaller's top-level execution and run launchers as subprocesses",
+        "Parser oracle is circular: tests generate records with simulator.make_record, which encodes the same 37-field layout the parser assumes, so a field-position error shared by both would pass; no independent golden SMDR lines",
+        "Timing fragility: 10 fixed time.sleep(0.4-0.8) waits for async ingest instead of pipeline.flush()/polling (flush exists and is used once); configured() grabs a free port then releases it before bind, a classic race",
+        "Production Windows paths are untested by unit tests: NamedPipeClient/serve_named_pipe/_pipe_security_attributes and windows_service carry pragma: no cover; workflow smoke only checks install/service-running/window-handle, not pipe ops",
+        "Notable gaps: spool torn-tail/corrupt/full/compact, collector oversized frame and rejected source, parser DST ambiguous/gap and quoted commas, auth idle expiry/change/reset, IPC oversized/protocol-mismatch, restore failure rollback, export cancel/progress, UI setup/settings/backup/export flows; no coverage config or gate in pyproject/CI"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "api_surface_coherence": {
+      "evidence": [
+        "All production APIs are synchronous (threads/queues, no async), and IPC/backend entry points share call(op, params)->dict with {ok,error} envelopes in service_core.py:119, ipc.py:126/167, ui/main_window.py:31/48",
+        "Collector docstring promises on_frame(payload, peer_ip) and an on_session option (collector.py:63-70), but _deliver calls on_frame(frame, peer_ip, force_quarantine) at collector.py:202 and the default lambda accepts only (payload, peer), so the no-callback default raises TypeError caught as degraded",
+        "Wide positional surfaces: Database.ingest_frame 8 params (db.py:245), ensure_source 6 (db.py:206), export_xlsx 7 (reports.py:66), simulator.make_record 17 (simulator.py:14)",
+        "Error contracts mix error-string|None (auth.py, validate_config), tuple[bool,str] (backup.py:13/45, collector.test_bind), tuple[token,error] (auth.login), ok/error dicts (ServiceCore.handle), and exceptions (SpoolFull, ConnectionError, InterruptedError in export_xlsx)",
+        "Untyped dict bags are the main boundary type: handle(op, params: dict, token), config dicts merged with **params, _filter(params), report rows/summary dicts; config.get returns the live self.config dict to LocalBackend callers but a serialized copy over IPC",
+        "Sibling report APIs differ: export_xlsx(rows iterable,...) vs export_pdf(rows: list,...) using len(rows) vs build_report_html(rows, company,...) with dest_path absent, so argument position/iterability must be checked per function"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "authorization_consistency": {
+      "evidence": [
+        "Single central gate: ServiceCore.handle (service_core.py:119-144) allows only health.get, setup.initialize when no account exists, and auth.login unauthenticated; every other op requires validate_session before dispatch",
+        "Audit events are logged for account creation, login success/failure, password change, OS-admin reset, config apply/rollback, and database restore (auth.py, service_core.py:250-256, backup.py:79)",
+        "Named pipe uses REJECT_REMOTE_CLIENTS plus a DACL for SYSTEM/Admins/RaneenSMDRUsers (ipc.py:205-246), installer ACLs DB/spool to admins/system/LocalService with only backups read and staging write for the GUI group, and admin.spec sets uac_admin=True",
+        "But _pipe_security_attributes silently returns None on any exception (ipc.py:224-225), falling back to the default DACL with no log event, contradicting the stated group restriction",
+        "MainWindow backup/restore branch on hasattr(backend,'core') and call core.db.backup_to/restore_database directly (main_window.py:755-786), bypassing the session-gated data.backup/data.restore ops on the LocalBackend path",
+        "Op names and error codes are magic string literals repeated across service_core.py, ipc.py, and main_window.py with no shared constants; collector _source_allowed returns True when pbx_ip is empty (collector.py:127-133)"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "ai_generated_debt": {
+      "evidence": [
+        "Comment ratio is low (~0.025 in blind packet; 61 comment lines across ~3.7k LOC) and comments overwhelmingly explain why: durability design in db.py:153-159, ACL rationale in service_core.py:59-62, PyInstaller entry rationale in scripts/ui_entry.py; no entry/exit or object-dump logging, only two CLI prints",
+        "Names are domain-specific (ingest_frame, replay_pending, validate_session, export_xlsx); no handleData/processItem-style generics, though handle/call/_process are necessarily generic at dispatch seams",
+        "Boilerplate duplication is the main residue: recv_exact closures copied 4x and request/token handling 3x in ipc.py, server dispatch duplicated between IpcServer._handle and serve_named_pipe, and login/logout token bookkeeping repeated in LocalBackend",
+        "Formulaic section-divider banners (# -- lifecycle ---) appear in 5 files and inline imports are scattered (auth.py repeats from .db import utc_now 3x; main_window imports os/shutil/uuid/json inside restore)",
+        "Broad except Exception appears 12 times, mostly at genuine boundaries (IPC, collector, pipeline worker) with degraded-state handling rather than pure-expression defensiveness"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": "Duplicated IPC client/server boilerplate (recv_exact x4, token handling x3, dispatch x2), formulaic section banners, and scattered inline imports remain as visible generated-style residue."
+    },
+    "incomplete_migration": {
+      "evidence": [
+        "No TODO/FIXME/deprecated markers in src; the one schema migration is numbered (MIGRATIONS={1:...}, db.py) with downgrade explicitly refused",
+        "Intentional dual paths are documented and bounded: Argon2id with PBKDF2 fallback per ADR-012 and self-describing hashes (auth.py:17-64), named pipe in production vs loopback TCP dev/test (ipc.py:1-8), LocalBackend dev/trial vs PipeBackend installed (main_window.py:25-52), service vs console fallback (windows_service.py)",
+        "But the GUI-to-IPC migration is incomplete in behavior: MainWindow still branches on hasattr(backend,'core') for backup/restore (main_window.py:758-786), so two data paths must be maintained and tested",
+        "service_main is defined twice in windows_service.py (76 and 87) depending on pywin32 import success, and IpcClient exists only for tests/dev while NamedPipeClient is production, with duplicated logic drifting risk",
+        "from __future__ import annotations heads every module despite requires-python >=3.12 (pyproject.toml), and os.path is used consistently in production while pathlib appears only in scripts/tests \u2014 residue, not a half-finished pathlib migration",
+        "simulator.py is documented dev/tests-only yet ships in the production package and is reachable via __main__ 'simulator' command"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "package_organization": {
+      "evidence": [
+        "Blind packet structure: src/raneen_smdr/ has 14 files/2619 LOC (avg fan-in 1.5, fan-out 1.2), ui/ has 4 files/1020 LOC, scripts/ has 4 files/46 LOC; coupling is one-way ui -> core with 4 edges and no reciprocal directory edges",
+        "Core directory exceeds the >10-file flat threshold mixing ingestion (collector/pipeline/spool/parser), persistence (db/backup), security (auth), transport (ipc/windows_service), reporting (reports), orchestration (service_core), entry (__main__), and dev-only simulator",
+        "ui/ is cohesive (main_window/i18n/theme) but main_window.py alone is 819 of its 1020 LOC, so placement predicts the folder, not the file to edit",
+        "reports.py lives in core yet imports Qt for PDF and is imported directly by ui/main_window.py, blurring the GUI-never-touches-core-except-IPC boundary; simulator.py is dev/test code inside the production package",
+        "scripts/ launchers are genuinely core-adjacent PyInstaller entries with documented rationale, but checksum.py is a release tool among entry points; root holds 14 markdown reports beside pyproject, and tools/benchmark.py is a lone tool",
+        "Names themselves are unambiguous (collector, spool, pipeline, service_core) and src-layout with a single package suits a 23-file codebase; db.py is the only high fan-in hub"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "initialization_coupling": {
+      "evidence": [
+        "No module reads environment variables at import time; windows_service.default_data_dir() reads ProgramData only when called, and __main__ defers Qt/pywin32/service imports into main() with documented PyInstaller reasons.",
+        "ServiceCore.__init__ (service_core.py:57-74) explicitly orders directories -> Database -> Spool -> AuthService -> config, so ownership/boot order is readable in one place.",
+        "Pipeline.__init__ (pipeline.py:29-43) starts its worker thread in the constructor, after which ServiceCore assigns pipeline.session_id and calls replay_pending() (service_core.py:97-100): a two-step init where the object is live before fully configured.",
+        "scripts/checksum.py executes file I/O at module scope with no __main__ guard, so importing it reads/writes files and requires sys.argv[1].",
+        "Repeated function-level imports of db.utc_now (auth.py:83,151,166; collector.py:217) and db.Database (backup.py:72,90, despite backup.py:10 already importing SCHEMA_VERSION from .db) hide no real cycle: db.py imports neither auth, collector, nor backup.",
+        "Module-level mutable tables (DEFAULT_CONFIG, STRINGS, TOKENS, COLUMNS, FIELD_NAMES, MIGRATIONS) are treated as constants and DEFAULT_CONFIG is copied via {**DEFAULT_CONFIG, ...}, but none is frozen/typed as Final, so any importer could mutate shared state.",
+        "auth.py:17-23 creates the Argon2 PasswordHasher singleton at import and swallows any Exception into HAS_ARGON2=False, coupling import to optional-dependency probing; windows_service.py defines service_main twice (pywin32 and fallback) at import."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "design_coherence": {
+      "evidence": [
+        "Layering is coherent at module level: parser (pure) -> spool/pipeline -> db -> service_core -> ipc -> ui, with Collector owning transport only and ServiceCore owning lifecycle/config/auth dispatch.",
+        "ui/main_window.py is 819 lines / ~30 methods: page construction (_settings_page 112 lines, _logs_page 92), apply_language (71), actions, export/print, backup/restore staging and diagnostics all in MainWindow; backup/restore branch on hasattr(backend,'core') instead of a backend operation.",
+        "db.py (522 lines) mixes schema/migrations, ingest/correlation, query/summary, settings, events, backup and retention, though all are single-writer repository concerns behind one lock.",
+        "service_core.handle (58 lines) is a lambda dispatch table plus config/collector/backup/restore/status responsibilities in one coordinator class.",
+        "Repeated structure that should be data/helper-driven: ipc.py defines recv_exact four times (lines 74,134,185,254) and token capture three times; collector receive/connect loops duplicate frame/oversized handling; main_window repeats label-form loops per tab.",
+        "Long-but-coherent functions exist and are not defects per se: parse_record (116 lines, sequential field mapping), theme.stylesheet, i18n STRINGS table.",
+        "Orphaned-flagged simulator.py/windows_service.py/tools/benchmark.py are real entry points via __main__ commands, scripts/service_entry.py and direct tool invocation, not dead code."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "contract_coherence": {
+      "evidence": [
+        "Error contracts are mostly consistent: auth/backup/collector return (ok, code) or error-code-or-None, ServiceCore.handle returns {ok,error} dicts, and parser returns ParseResult with error_code instead of raising on bad input.",
+        "Collector default on_frame=lambda payload,peer: 'accepted' (collector.py:70) takes 2 args but _deliver calls on_frame(frame, peer_ip, force_quarantine) with 3 (collector.py:203), so the default path always TypeErrors and is reported as INGEST_FAILED/degraded.",
+        "Collector docstring promises on_frame 'must durably spool before returning' and an optional on_session, but there is no on_session parameter and Pipeline.on_frame only queues and returns 'queued' (pipeline.py:46-51).",
+        "restore_database docstring claims spool replay 'only when the source identity still matches (same DB lineage)', but backup.py:58-64 instead flushes, checkpoints to spool size and compacts, with no identity check or replay; pipeline.db also still references the replaced/closed Database until _start_collector recreates it.",
+        "Framer only flags oversized when no newline is buffered (collector.py:47-56): a >64KiB frame terminated by newline is delivered as a normal frame, violating MAX_FRAME quarantine contract.",
+        "Pipeline.flush() waits with timeout=60 and silently returns on timeout (pipeline.py:53-58), so callers (backup, close, restore) cannot tell whether frames were actually committed.",
+        "IPC read_message is annotated -> dict|None but returns whatever json.loads yields (list/int/str possible), and callers immediately call request.get(...); validate_config assumes cfg values are str/int and crashes on non-string pbx_ip from IPC params.",
+        "validate_session mutates state (touches last-activity, deletes expired) behind a predicate name; ServiceCore config.get returns the live self.config dict to in-process callers."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "logic_clarity": {
+      "evidence": [
+        "Control flow is generally readable: guard clauses in parser/auth/service_core, explicit state strings, bounded backoff in collector connect loop, and comments explaining idle-connection and checkpoint logic.",
+        "main_window.refresh_logs maps collector state 'connected' to the degraded label: the allowlist contains 'connected_state' (the i18n key) instead of 'connected' (the state value), lines 604-608.",
+        "MainWindow._export_rows loops while len(rows)<total extending by page; if a page returns zero rows (auth expiry/error), it loops forever re-querying.",
+        "Pipeline._process advance_checkpoint parameter is dead: every caller passes False, and the True branch checkpoints to spool.size() without db.sync(), contradicting _advance_checkpoint's durability order.",
+        "Pipeline worker sentinel handling: a None item encountered mid-batch breaks the inner loop but is consumed, so the worker does not exit and blocks on the next get; close() relies on flush barrier ordering to avoid this.",
+        "apply_language clears and refills mode/appearance/direction/status combos, resetting user selections to the first item (e.g. mode back to receive, appearance to system) without restoring currentData.",
+        "Dead/no-op code: scripts/service_entry.py:11 sys.argv=[sys.argv[0]]+sys.argv[1:] is an identity assignment; __main__.py:63 setdefault('QT_QPA_PLATFORM','') sets an empty platform name.",
+        "Framer oversized check only fires without a newline, and _duration accepts >3 colon parts by silently using the last three and truncates float seconds via int(float())."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    },
+    "type_safety": {
+      "evidence": [
+        "Core domain types are real: ParsedLeg/ParseResult dataclasses, CallFilter dataclass, CollectorStats dataclass, and most parser/db/auth functions carry precise annotations including str|None returns.",
+        "Boundaries are untyped dicts: config (DEFAULT_CONFIG, validate_config cfg:dict, _apply_config), IPC params/request/response, call rows/summary/status dicts, and MainWindow backend/op/params have no TypedDict/Protocol/dataclass, so key/type drift is runtime-only.",
+        "Public functions missing annotations: AuthService(db), restore_database(core), Collector(on_frame), Pipeline._commit_batch(batch)/_process(...), reports.export_xlsx(rows,progress,cancel), ipc read_message(recv_exact)/serve_named_pipe(core), simulator.make_record most params, Database.get_setting/set_setting/iter_calls (no return type).",
+        "Categorical strings are plain str, not Literal/Enum: Collector mode (assert only), CollectorStats.state, ParsedLeg direction/status/time_quality, CallFilter sort/directions/statuses, lang parameters; reports.row_values raises KeyError for unknown lang while Translator validates.",
+        "Return annotations overpromise where sqlite lastrowid/fetchone can be None: Database.ensure_source/start_session/_insert_leg -> int, integrity_check -> str; validate_config isinstance(port,int) also accepts bool.",
+        "ServiceCore._filter passes IPC Any values straight into CallFilter typed fields; _apply_config does arithmetic on cfg idle_lock_minutes without type validation; read_message annotated dict|None can return list/int from json.loads.",
+        "No type: ignore comments were found, and from __future__ import annotations is used consistently."
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": ""
+    }
+  },
+  "dimension_judgment": {
+    "cross_module_architecture": {
+      "dimension_character": "The spine is genuinely clean and matches ARCHITECTURE.md: a linear ingest pipeline, a service core owning state, and IPC between GUI and service. The leaks are concentrated where convenience won over the boundary: auth and backup reach into other modules' internals, the GUI's local backend bypasses IPC to touch the DB, and reports drags Qt into the core package.",
+      "score_rationale": "Below the 80 'solid but uneven' anchor: the main dependency direction is trustworthy, but a developer changing Database locking, ServiceCore lifecycle, or backup must know about private cross-module reach-throughs in auth.py, backup.py, service_core.py and main_window.py. That blast radius, plus utc_now making db.py a hub, keeps it in the high 70s rather than strong."
+    },
+    "high_level_elegance": {
+      "dimension_character": "Decomposition is domain-aligned and the documents are unusually honest and consistent with the code, so a new engineer can explain why each module exists. Elegance is dragged down by concentration rather than confusion: one 819-line window class, one 522-line Database, and a ServiceCore that is composition root, config owner and 17-op dispatcher at once.",
+      "score_rationale": "Near but below 80: structure and contracts are solid, yet change locality is uneven because UI, persistence and orchestration each have a single oversized owner where unrelated changes collide. That recurring friction, plus dev tools in the shipped package and split documentation, prevents a strong score."
+    },
+    "convention_outlier": {
+      "dimension_character": "Conventions are mostly uniform and often deliberately documented, especially frozen-entry imports and error-code strings. The outliers are local islands \u2014 checksum.py, UI annotation/import habits, and per-module return shapes \u2014 rather than competing house styles.",
+      "score_rationale": "Just above the 80 anchor: a developer can trust snake_case, docstrings, future-annotations and SCREAMING error codes, but regularly hits a module that returns errors differently or annotates barely at all. Those moments of 'why is this different' cap it well below strong."
+    },
+    "error_consistency": {
+      "dimension_character": "Failure modes are thought about \u2014 degraded states, rollback, redacted INTERNAL_ERROR, quarantine instead of crash \u2014 and error codes form a consistent vocabulary. But context is systematically discarded: no logging, broad catches that erase causes, a silently incomplete backup reported as saved, and raw codes shown to users beside translated messages.",
+      "score_rationale": "Between 70 mixed and 80 solid, closer to mixed: a developer can predict the code vocabulary but not whether a failure will be logged (never), translated, raised, returned, or swallowed. The false-success backup path and invisible argon2 fallback are the kind of unpredictability the 70 anchor describes."
+    },
+    "naming_quality": {
+      "dimension_character": "Names are generally precise and domain-fluent; a reader can predict most functions from their names and the module vocabulary is consistent. Friction comes from the busiest seams \u2014 handle/call/do_*/t \u2014 and from validate_* meaning three different return contracts, plus test_* names in production.",
+      "score_rationale": "Above 80 solid but below 90 strong: only a few names require reading the implementation, but they are central ones (handle, call, validate_session's mutation, validate_backup's tuple). A developer mostly trusts names here, with regular second looks at the IPC and validation seams."
+    },
+    "abstraction_fitness": {
+      "dimension_character": "The codebase mostly favors direct domain modules over indirection: a developer can trace frame->spool->pipeline->db and GUI->backend->core without wrapper chains. That directness is undercut at the seams, where untyped dict bags and private-attribute reach-through make several nominal boundaries (Database, backend, ServiceCore) dishonest.",
+      "score_rationale": "Well above the 60 significant-drag anchor because there is essentially no speculative abstraction, but below 80 solid because the two largest classes concentrate responsibilities and the main cross-module contracts are implicit dicts. Mixed evidence is scored conservatively."
+    },
+    "dependency_health": {
+      "dimension_character": "Dependency surface is admirably lean and purposeful for an offline Windows desktop product, with stdlib preferred and heavy GUI weight trimmed to Essentials. Health is dragged down by reproducibility: the platform-critical Windows dependencies are precisely the unpinned ones, and the lockfile is manual and hashless.",
+      "score_rationale": "Near but below the 80 solid anchor: selection and deduplication are exemplary, while pinning discipline is inconsistent where it matters most (pywin32/tzdata on the shipped platform). No unused or duplicate dependency was found, which keeps the score from falling further."
+    },
+    "low_level_elegance": {
+      "dimension_character": "Function-level craft in the ingestion core is clean, bounded and well-commented, while the UI and IPC layers show copy-paste internals and sprawling mutable widget state. A developer reading parser/spool/pipeline gets precision; reading main_window/ipc gets repetition they must keep in sync manually.",
+      "score_rationale": "Between the 60 drag and 80 solid anchors, closer to solid for the core but pulled down by duplicated transport closures, long construction/relabeling methods and loose state ownership. Evidence is mixed, so the score sits in the low 70s rather than near 80."
+    },
+    "mid_level_elegance": {
+      "dimension_character": "The handoff architecture reads well on paper\u2014one IPC op surface, one auth gate, one ingestion pipeline\u2014but the actual contracts are untyped dicts and bare strings, so mismatches surface as wrong UI state rather than errors. Several settings cross the seam and then do nothing (retention, display timezone in filtering), which makes the seams feel wider than they are honest.",
+      "score_rationale": "Above 60 because orchestration is genuinely compositional and error propagation is predictable, but well below 80 solid: a live state-string mismatch, dead config keys, in-memory export paging and self-defeating idle polling are seam defects a new team member would trip over. Scored conservatively for mixed evidence."
+    },
+    "test_strategy": {
+      "dimension_character": "The suite punches above its size on the critical ingestion path\u2014end-to-end socket-to-SQLite, replay, dedup-flagging, auth lockout and frozen-entry regression are all real-behavior tests. It is thin and timing-dependent around the edges, and the exact production transport (Windows named pipe/service) plus several failure paths have no automated evidence.",
+      "score_rationale": "Above the 60 drag anchor because critical paths have genuine integration coverage without snapshot/mock fragility, but below 80 solid given 31 tests for a threaded service+GUI, sleep-based synchronization, a circular parser fixture oracle and untested Windows seams. Mixed evidence scored conservatively."
+    },
+    "api_surface_coherence": {
+      "dimension_character": "The outer IPC surface is coherent and predictable, but inner module APIs rely on dict bags, varied error-return shapes, and a few wide positional signatures. A developer can trust the wire envelope yet must read implementations to know callback arity, iterability, and failure mode.",
+      "score_rationale": "This sits below the 80 anchor (solid but uneven) because recurring irregularities are at real boundaries, not just internals, exemplified by the broken Collector default callback. It stays well above 60 because naming, sync model, and the ok/error IPC envelope are consistent."
+    },
+    "authorization_consistency": {
+      "dimension_character": "Authorization is unusually centralized for a small app: one session gate, one account, installer ACLs, pipe DACL, and audit logging all point the same way. The exceptions are fallback paths \u2014 a silently widened pipe DACL and a direct-core GUI path \u2014 rather than missing checks on sibling operations.",
+      "score_rationale": "Near the 80 anchor: a developer can mostly trust coverage, but the two fallback exceptions are exactly the kind of mixed trust boundary that prevents a 90. Single-account scope and the central gate keep it above a merely mixed score."
+    },
+    "ai_generated_debt": {
+      "dimension_character": "The code reads purpose-driven: sparse why-comments, domain names, no debug noise, and defensive checks concentrated at real I/O boundaries. The generated-style residue is duplicated transport boilerplate and formulaic banners, not pervasive ceremony obscuring logic.",
+      "score_rationale": "Between the 90 (strong, minor pockets) and 80 anchors, closer to 90: a developer's attention goes to logic, with IPC duplication as the main wade-through cost. It is not higher because that duplication spans the whole transport layer."
+    },
+    "incomplete_migration": {
+      "dimension_character": "Most coexistence is deliberate, documented, and bounded by platform or ADR, which is the opposite of stale shims. The genuinely unfinished migration is the GUI's direct-core backup/restore path alongside the IPC path, plus test-only transport code living beside production transport.",
+      "score_rationale": "Just above the 80 anchor: a developer can tell which path is canonical from docstrings/ADRs, but must still maintain dual backup/restore and dual IPC implementations. Absence of deprecated symbols or stale TODOs keeps it from scoring lower."
+    },
+    "package_organization": {
+      "dimension_character": "Directory structure predicts ownership at the top level \u2014 core, ui, scripts, packaging, tests \u2014 and coupling flows one way. Inside the core package, however, fourteen flat modules mix ingestion, persistence, transport, reporting, and dev tooling, so navigation relies on filenames rather than folders.",
+      "score_rationale": "Just above the 80 anchor: mostly coherent with placement outliers (simulator, reports, checksum) and a flat core past the split threshold. Small size and clear module names prevent the 60-level search-rather-than-navigate experience."
+    },
+    "initialization_coupling": {
+      "dimension_character": "Boot order is mostly explicit and deliberate: lazy platform imports are documented, ServiceCore owns construction order, and there are no import-time DB/network/env reads in the package. The drag is constructor side effects (Pipeline thread, Database migration, Spool file creation, MainWindow health IPC) plus stale lazy-import shims and one script with import-time file I/O.",
+      "score_rationale": "This is above the 60 anchor because a developer can trace startup from __main__/ServiceCore without hidden global registries, but below solid-80 because Pipeline is live before session assignment/replay and several dual-path/lazy-import leftovers remain. Mixed evidence, so scored conservatively in the high 70s."
+    },
+    "design_coherence": {
+      "dimension_character": "The backend design is genuinely coherent: small single-purpose modules with clear ownership (transport, spool, pipeline, repository, coordinator, IPC). Coherence drops at the edges, where MainWindow accumulates every UI concern and db/service_core accumulate adjacent responsibilities, and a few repeated transport/framing patterns were copy-pasted instead of shared.",
+      "score_rationale": "Above 60 because a new developer can map the system from module names and the pipeline is easy to follow, but below 80 because the largest file mixes construction, actions, export and restore staging, and duplication in ipc/collector shows patterns not yet consolidated. Scored in the mid-70s on mixed evidence."
+    },
+    "contract_coherence": {
+      "dimension_character": "Stated contracts are unusually well documented and error-code conventions are consistent across auth, backup, parser and IPC. But several documented promises are not honored in code: the Collector default callback arity, durable-spool-before-return, restore lineage/replay, MAX_FRAME, and flush completion all diverge from their docstrings.",
+      "score_rationale": "Above 60 because the common paths honor their contracts and failures use stable codes, but below 80 because a developer trusting the docstrings would be misled in exactly the durability/restore paths where correctness matters most. Low-70s, conservatively."
+    },
+    "logic_clarity": {
+      "dimension_character": "Most logic provably does what it claims, with clear guards and well-commented durability ordering in pipeline/spool/db. The defects are edge-path logic slips: a wrong state-string mapping, an export loop with no progress guarantee, dead checkpoint/sentinel paths, and combo-reset side effects on language change.",
+      "score_rationale": "Above 60 because core ingest/query logic is sound and readable, but below 80 because several user-visible paths (connected badge, export, language switch) misbehave in ordinary use. Low-70s on mixed evidence."
+    },
+    "type_safety": {
+      "dimension_character": "Typing is strong in the pure core (parser dataclasses, CallFilter, annotated db/auth APIs) and weak exactly at the system boundaries (config, IPC, rows, backend) where untyped dicts carry everything. Categorical values are stringly-typed throughout, so the compiler cannot catch the state/key drift that exists between collector, service and UI.",
+      "score_rationale": "Above 60 because a developer gets real type help in parser/db/auth and there are no ignore-comment escapes, but below 80 because config/IPC/UI contracts are invisible to a type checker. Mid-60s, conservatively, since boundary drift is already observable."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "auth_reaches_db_internals",
+      "summary": "AuthService uses db.conn and db._lock directly instead of a Database account API",
+      "confidence": "high",
+      "suggestion": "Add account-row methods to Database (get_account, insert/update_account, record_login_failure) that own lock+transaction, and have AuthService call only those",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py:84,112,119,152,167 'with self.db._lock, self.db.conn' plus raw SQL on app_account; Database exposes no account methods"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "backup_mutates_service_core",
+      "summary": "backup.restore_database rewires ServiceCore internals and calls its private _start_collector",
+      "confidence": "high",
+      "suggestion": "Move the swap/restart orchestration into a ServiceCore.restore_from(path) method; keep backup.py to validate_backup + file swap helpers taking explicit paths",
+      "related_files": [
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "backup.py:56-94 sets core.collector=None, core.db=Database(...), core.auth.db, core.config and calls core._start_collector(core.config) on both success and rollback paths; service_core imports restore_database function-level at :201"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "gui_local_backend_bypasses_ipc",
+      "summary": "MainWindow backup/restore duck-type hasattr(backend,'core') and call core.db/restore_database directly",
+      "confidence": "high",
+      "suggestion": "Give both backends the same backup_to(path)/restore_from(path) methods (LocalBackend implements them via core ops) and delete the hasattr branches from MainWindow",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "main_window.py:756-758 self.backend.core.db.backup_to(path); :783-785 restore_database(self.backend.core, path); LocalBackend and PipeBackend therefore do not share one contract"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "utc_now_in_db_hub",
+      "summary": "utc_now() in db.py forces auth/collector/pipeline to import persistence for a time helper",
+      "confidence": "medium",
+      "suggestion": "Move utc_now to parser.py or a tiny timeutil module (or inline datetime.now(timezone.utc) formatting) so leaf modules stop depending on db.py",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "db.py:105 defines utc_now; auth.py imports it function-level 3 times, collector.py:217 once, pipeline.py/service_core.py at top level; db.py has 5 importers, the most in the package"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "reports_depends_on_qt",
+      "summary": "Core reports module imports PySide6 for PDF, coupling non-UI layer to Qt",
+      "confidence": "medium",
+      "suggestion": "Move export_pdf into ui/ (it already needs Qt) or behind a service op, leaving reports.py with row_values/export_xlsx/build_report_html only",
+      "related_files": [
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "reports.py:138-139 from PySide6.QtCore/QtGui import QPdfWriter etc. inside export_pdf; ui imports ..reports at top level while other data access goes through IPC ops"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "ipc_transport_duplication",
+      "summary": "Loopback and named-pipe transports duplicate the same request/response protocol handling",
+      "confidence": "medium",
+      "suggestion": "Extract one handle_request(core, request)->response function used by both transports; transports keep only framing/IO",
+      "related_files": [
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "IpcServer._handle (73-107) and serve_named_pipe (228-282) both implement INVALID_INPUT, INCOMPATIBLE_VERSION, INTERNAL_ERROR and request_id echo; a protocol change must be made twice"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "main_window_god_class",
+      "summary": "MainWindow (819 LOC, 34 methods) owns pages, backends, export, backup staging and diagnostics",
+      "confidence": "high",
+      "suggestion": "Split by page into ui/logs_page.py and ui/settings_page.py widgets plus ui/backends.py, keeping MainWindow as shell/navigation; do not add a framework",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "LocalBackend/PipeBackend (25-53), four page builders (132-402), apply_language/apply_appearance, refresh/export/print (575-681), settings/backup/restore/diagnostics (682-819) in one class; ~21% of codebase LOC"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "database_many_responsibilities",
+      "summary": "Database combines schema/migrations, ingest/correlation, query/summary, settings, events, backup and retention",
+      "confidence": "medium",
+      "suggestion": "Extract query/summary/iter_calls into db_queries functions taking the connection/lock, or at minimum group with section markers; keep single-writer ownership in Database",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "db.py:163 _migrate, 245 ingest_frame/_insert_leg/_correlate, 339-452 _where/query_calls/summary/iter_calls, 454-522 settings/log_event/stats/backup_to/apply_retention in 522 LOC"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "service_core_dispatch_ownership",
+      "summary": "ServiceCore is composition root, config lifecycle and 17-op IPC dispatcher in one class",
+      "confidence": "medium",
+      "suggestion": "Keep ServiceCore as owner but move op handlers into small methods grouped by prefix (auth/calls/config/data) registered in one table, so ownership per op group is visible",
+      "related_files": [
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "handle() lambda table at 146-172 spans auth/calls/config/collector/data/diagnostics; same class owns _start_collector rollback, _backup/_restore staging and _status/_diagnostics"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "dev_tools_in_production_package",
+      "summary": "Simulator/mock PBX ships inside the production package beside collector and db",
+      "confidence": "low",
+      "suggestion": "Move simulator to tools/ (keeping a thin __main__ shim only if the CLI command must stay) so the shipped package surface is the product",
+      "related_files": [
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "simulator.py MockPbxServer/sample_records is 'development and tests only' per its docstring yet is a __main__ command and packaged module; tools/benchmark.py already exists as the outside-package home for such code"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "documentation_split_and_adr_gaps",
+      "summary": "12 root report .md files plus docs/ and ADR numbering jumping 004 to 012 blur where truth lives",
+      "confidence": "low",
+      "suggestion": "Add a one-line index in ARCHITECTURE.md pointing to each root report's purpose and note why ADR-005..011 are absent (other product/reserved), or move reports under docs/",
+      "related_files": [
+        "README.md",
+        "ARCHITECTURE.md"
+      ],
+      "evidence": [
+        "Root holds README/ARCHITECTURE/AGENTS plus CHANGELOG, RELEASE_*, SECURITY/PERFORMANCE/TEST_REPORT, KNOWN_LIMITATIONS, REQUIREMENTS_TRACEABILITY, IMPLEMENTATION_PLAN, AVAYA_LIVE_UAT; docs/adr has ADR-001..004 then ADR-012/013 with no index explaining the gap"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "convention_outlier",
+      "identifier": "checksum_script_style_island",
+      "summary": "scripts/checksum.py ignores the launcher conventions of its sibling scripts",
+      "confidence": "medium",
+      "suggestion": "Rewrite checksum.py with separate imports, a main(argv)->int and __main__ guard matching the other scripts; no behaviour change",
+      "related_files": [
+        "scripts/checksum.py",
+        "scripts/ui_entry.py"
+      ],
+      "evidence": [
+        "checksum.py:2 'import hashlib, pathlib, sys', top-level execution, no main()/guard; ui_entry/admin_entry/service_entry all have explanatory docstrings and __main__ guards"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "convention_outlier",
+      "identifier": "ui_deferred_stdlib_imports",
+      "summary": "main_window.py defers plain stdlib imports inside methods, unlike the rest of the package",
+      "confidence": "medium",
+      "suggestion": "Move os/shutil/uuid/json to the top of main_window.py; keep only QtPrintSupport/NamedPipeClient deferred with their rationale",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "import shutil (755), import os/shutil/uuid (789-791), import json (816) inside backup/restore/diagnostics; elsewhere deferred imports are platform/optional and commented"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "convention_outlier",
+      "identifier": "annotation_density_islands",
+      "summary": "Return annotation coverage ranges from 11/14 (service_core) to 2/34 (main_window)",
+      "confidence": "medium",
+      "suggestion": "Annotate the backend call() contract and public methods in reports/pipeline/spool first; UI slot methods can stay unannotated where Qt dictates",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "main_window 2/34 defs annotated, reports 1/5, pipeline 2/10, spool 2/8 vs auth 9/11, parser 7/8; backend call(op, params=None) is untyped in both backends"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "convention_outlier",
+      "identifier": "error_return_shape_drift",
+      "summary": "Five different error-return shapes across sibling modules with no stated rule",
+      "confidence": "medium",
+      "suggestion": "Document the rule in ARCHITECTURE.md (codes inside core, {ok,error} at IPC boundary, raise only for transport/spool-full) and align validate_backup/test_bind to it when next touched; do not add a Result type",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/parser.py"
+      ],
+      "evidence": [
+        "validate_* -> str|None, validate_backup/test_bind -> tuple[bool,str], login -> tuple[token|None,str|None], handle -> {ok,error} dict, parse_record -> ParseResult, SpoolFull/ConnectionError raised"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "convention_outlier",
+      "identifier": "recv_exact_reimplemented",
+      "summary": "recv_exact nested helper duplicated across IPC transports instead of shared",
+      "confidence": "low",
+      "suggestion": "Hoist one module-level _recv_exact(recv, n) helper in ipc.py and use it in both transports",
+      "related_files": [
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "Nested recv_exact defined in IpcServer._handle (~74) and IpcClient.call (~134) with identical loops, while encode_message/read_message are shared module functions"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "no_logging_context_discarded",
+      "summary": "No logging in src/; broad excepts discard causes behind INTERNAL_ERROR/rollback",
+      "confidence": "high",
+      "suggestion": "Add stdlib logging to a file under data_dir (service) and log exception type+traceback at ipc/backup/pipeline/collector boundaries while keeping client responses redacted",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "Zero logging/getLogger in src/; ipc.py:99 and :272 except Exception -> INTERNAL_ERROR with no record; backup.py:83-94 restore failure keeps only type(exc).__name__; pipeline/collector keep only type name in last_error"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "backup_manifest_silent_failure",
+      "summary": "Manifest copy failure swallowed, then UI reports backup saved",
+      "confidence": "high",
+      "suggestion": "Treat manifest copy failure as backup failure: warn with the OSError and do not show 'saved'; or make validate_backup require a manifest for service-created backups",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "main_window.py:768-772 except OSError: pass around manifest copyfile, then unconditional 'saved' message; backup.validate_backup skips checksum/schema checks when manifest absent (16-26)"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "raw_error_codes_shown_to_user",
+      "summary": "UI alternates translated messages with raw SCREAMING codes and str(exc)",
+      "confidence": "medium",
+      "suggestion": "Add i18n keys for the error codes the UI can receive and map code->tr.t(code.lower()) with fallback to a generic translated error; never show str(exc)",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "str(result.get('error')) at change_password/backup/restore (748,765,808), str(exc) at export (668), vs tr.t('service_unavailable') elsewhere; i18n has no keys for INVALID_CREDENTIALS/PORT_IN_USE etc."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "ui_io_unhandled_paths",
+      "summary": "Restore staging and diagnostics write lack the error handling export() has",
+      "confidence": "medium",
+      "suggestion": "Wrap restore staging copy and diagnostics write in try/except OSError with a translated warning, and check result.get('ok') before writing diagnostics",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "restore():797-801 shutil.copyfile to staging unguarded; diagnostics():811-819 writes file without checking result ok or catching OSError; export():667 catches Exception and warns"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "argon2_fallback_silent",
+      "summary": "Broken argon2 install silently downgrades to PBKDF2 with no status signal",
+      "confidence": "medium",
+      "suggestion": "Log/surface has_argon2 in diagnostics and treat import failure in the shipped build as degraded state; narrow except to ImportError",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "auth.py:17-23 try import argon2 except Exception: HAS_ARGON2=False; hash_password then uses PBKDF2; _status/_diagnostics never expose HAS_ARGON2 despite ADR-012 fallback being for environments without the wheel"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "validate_backup_unclosed_files",
+      "summary": "validate_backup opens manifest and DB file without closing them",
+      "confidence": "low",
+      "suggestion": "Use with-open and hash in chunks; keep the same BAD_MANIFEST/CHECKSUM_MISMATCH codes",
+      "related_files": [
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "backup.py:19 json.load(open(manifest_path,...)), :20 hashlib.sha256(open(path,'rb').read()) \u2014 handles rely on GC, and whole DB is read into memory for hashing"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "validate_prefix_three_contracts",
+      "summary": "validate_* returns error-or-None, tuple[bool,str], and bool depending on module",
+      "confidence": "medium",
+      "suggestion": "Rename validate_session to touch_session_if_valid (or check_and_touch_session) and validate_backup to check_backup; keep validate_* for error-or-None only",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "validate_password/validate_config -> str|None; validate_backup -> tuple[bool,str]; validate_session -> bool and updates session activity (auth.py:128-136), so the name hides mutation"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "generic_handle_and_call_seams",
+      "summary": "handle()/call()/do_* name the main IPC and UI entry points without saying what they dispatch",
+      "confidence": "medium",
+      "suggestion": "Rename handle->dispatch_op and call->call_op across ipc/backends (one mechanical rename), do_login->submit_login, do_setup->submit_setup; leave t() as the established i18n idiom if preferred",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "ServiceCore.handle(op,params,token), IpcClient/NamedPipeClient/LocalBackend/PipeBackend call(op), MainWindow.do_login/do_setup/export(kind), Translator.t(key)"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "test_prefix_in_production",
+      "summary": "test_bind/test_connection in production code read as pytest tests",
+      "confidence": "low",
+      "suggestion": "Rename to check_bind_available and check_connection (op name collector.test can stay for protocol compatibility)",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "collector.py:221 def test_bind(bind_ip,port); main_window.py:711 def test_connection(self); importing either into a test module risks pytest collection"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "noun_named_actions",
+      "summary": "backup()/restore()/diagnostics()/stats()/summary() hide whether they act or report",
+      "confidence": "low",
+      "suggestion": "Rename UI actions to backup_to_file/restore_from_file/export_diagnostics; leave db/spool getters as established noun accessors",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/spool.py"
+      ],
+      "evidence": [
+        "MainWindow.backup/restore/diagnostics perform file dialogs and writes; Database.stats/summary and Spool.size/checkpoint are pure getters with the same noun shape"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "backend_abstraction_leak",
+      "summary": "GUI bypasses its own backend abstraction for backup/restore via hasattr(backend,'core')",
+      "confidence": "high",
+      "suggestion": "Give both backends the same backup_to(path)/restore_from(path) methods (local one may use staging ops too) and delete the hasattr branches from MainWindow.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "main_window.py:756-757 calls self.backend.core.db.backup_to(path); :783-785 calls restore_database(self.backend.core,path), while the pipe path uses data.backup/data.restore ops",
+        "LocalBackend and PipeBackend share only an untyped call(op,params) convention, so the divergent paths are invisible in the interface"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "auth_reaches_into_database_internals",
+      "summary": "AuthService and backup.py operate on Database/ServiceCore privates instead of domain APIs",
+      "confidence": "high",
+      "suggestion": "Add narrow Database account methods and a ServiceCore.replace_database()/queue_depth() surface; keep conn/_lock/_queue private to their owners.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py repeatedly uses self.db.conn and self.db._lock for account SQL (lines 74-168); Database exposes no account methods",
+        "backup.py assigns core.db, core.auth.db, core.config and calls core._start_collector (lines 73-94); service_core.py:292 reads pipeline._queue"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "dict_bag_contracts",
+      "summary": "Config, IPC params, call rows and status cross modules as untyped dict bags",
+      "confidence": "medium",
+      "suggestion": "Introduce one Config dataclass (from_dict/to_dict at the IPC edge) and a typed row/status shape; keep JSON dicts only at the wire boundary.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG/validate_config/_filter/_status all traffic in dict; _filter manually re-extracts 10 keys with defaults duplicated from UI current_filter",
+        "reports.row_values/export_* consume row dicts whose keys are defined only by db.query_calls SELECT l.* plus parse_state"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "database_and_mainwindow_concentration",
+      "summary": "Database and MainWindow each accumulate unrelated responsibilities",
+      "confidence": "medium",
+      "suggestion": "Extract only along existing seams when next touched: settings/account store from Database, and settings-page/export actions from MainWindow; do not add a framework layer.",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "db.py: schema DDL, migrations, ingest, correlation, query, settings, events, backup_to, apply_retention in one 522-line class",
+        "main_window.py: login/setup/logs/settings construction, i18n relabeling, filtering, export/print, backup/restore staging, diagnostics in 819 lines"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "dependency_health",
+      "identifier": "windows_deps_unpinned",
+      "summary": "pywin32 and tzdata are unpinned in pyproject, lockfile and CI install",
+      "confidence": "high",
+      "suggestion": "Pin tested pywin32/tzdata versions in pyproject and requirements.lock (with win32 markers) and install only from the lock in CI.",
+      "related_files": [
+        "pyproject.toml",
+        "requirements.lock",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "pyproject.toml:15-16 declare tzdata/pywin32 with platform markers but no versions",
+        "requirements.lock comment admits they are installed by the workflow with versions only 'recorded in the build log'; workflow line 45 pip-installs them unpinned"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "dependency_health",
+      "identifier": "hand_maintained_hashless_lock",
+      "summary": "requirements.lock is manual, hashless, and duplicated by workflow/pyproject pins",
+      "confidence": "medium",
+      "suggestion": "Generate the lock with a tool (pip-tools/uv) including hashes and win32 markers, and have CI consume it as the single source.",
+      "related_files": [
+        "requirements.lock",
+        "pyproject.toml",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "Lock lists 8 packages without hashes or environment markers; pytest/pyinstaller pins are repeated in pyproject dev extras and workflow line 45",
+        "setuptools>=68 build requirement and 'pip install --upgrade pip' are unpinned"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "dependency_health",
+      "identifier": "argon2_fallback_dual_path",
+      "summary": "Optional argon2 creates a dual hashing path that cannot verify existing hashes when absent",
+      "confidence": "medium",
+      "suggestion": "Either make argon2 truly required (fail fast at startup) or keep PBKDF2 verify-only for migration; do not mint new PBKDF2 hashes silently.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "pyproject.toml"
+      ],
+      "evidence": [
+        "auth.py:17-24 try/except around argon2 import; hash_password falls back to PBKDF2, but verify_password returns False for $argon2 hashes if HAS_ARGON2 is False",
+        "argon2-cffi is a hard pinned dependency, so the fallback serves only broken/partial installs while adding a second credential format to maintain"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "low_level_elegance",
+      "identifier": "duplicated_recv_exact_and_token_logic",
+      "summary": "IPC transports duplicate recv_exact and session-token capture in four/three places",
+      "confidence": "high",
+      "suggestion": "Extract read_message_from(read_fn) taking a bytes-returning callable, and a small _capture_token(op,response) helper shared by clients.",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "ipc.py defines near-identical recv_exact closures at server handle, IpcClient.call, NamedPipeClient.call and serve_named_pipe, differing only in the read primitive",
+        "auth.login/auth.logout token bookkeeping is copy-pasted in LocalBackend.call, IpcClient.call and NamedPipeClient.call"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "low_level_elegance",
+      "identifier": "collector_loop_duplication",
+      "summary": "Receive and connect loops duplicate framing, oversized and delivery logic",
+      "confidence": "high",
+      "suggestion": "Extract _pump(conn, peer_ip, framer) used by both loops so EOF/oversized semantics cannot diverge.",
+      "related_files": [
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "_handle_conn (135-165) and the inner loop of _connect_loop (183-196) both recv, feed Framer, deliver frames, quarantine oversized leftovers",
+        "Only _handle_conn quarantines a truncated leftover at EOF; connect mode drops it silently, an inconsistency hidden by the duplication"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "low_level_elegance",
+      "identifier": "mainwindow_state_sprawl",
+      "summary": "MainWindow construction/relabeling methods are long with lazily-created state",
+      "confidence": "medium",
+      "suggestion": "Initialize all label registries up front and drive apply_language from a (widget,key) table built during construction.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "_settings_page 112 lines and _logs_page 92 lines build widgets inline; apply_language 71 lines of setText and combo clearing that also resets combo selections",
+        "_info_labels is created via hasattr check inside the tab loop (lines 393-399) instead of in __init__/_build"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "low_level_elegance",
+      "identifier": "duration_parsing_imprecision",
+      "summary": "_duration silently truncates malformed durations instead of flagging them",
+      "confidence": "medium",
+      "suggestion": "Reject >3 colon parts and non-integral seconds with the existing bad_duration flag, or document truncation as intentional.",
+      "related_files": [
+        "src/raneen_smdr/parser.py"
+      ],
+      "evidence": [
+        "parser.py:137-144: colon values with >3 parts keep only parts[-3:], float strings are int()-truncated, and neither adds a bad_duration flag",
+        "This sits oddly against the parser's otherwise conservative flag-don't-guess design"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "collector_state_string_mismatch",
+      "summary": "Connect-mode 'connected' state renders as degraded in the GUI badge",
+      "confidence": "high",
+      "suggestion": "Define the state vocabulary once (shared constants or a state->i18n-key map in one module) and use it on both sides; add a test enumerating collector states.",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "collector sets stats.state='connected' (_connect_loop) and service_core passes it through _status/health",
+        "main_window.refresh_logs allowlists ('listening','connected_state','reconnecting','degraded','unconfigured','stopped') and maps anything else to 'degraded'; i18n key is connected_state"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "config_seam_accepts_dead_keys",
+      "summary": "Config apply merges/persists unvalidated keys; retention and display timezone have no effect",
+      "confidence": "high",
+      "suggestion": "Validate/whitelist config keys and types in validate_config, and either wire retention+display-timezone filtering or remove them from Settings until implemented.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "config.apply does {**self.config,**params} and persists the result; validate_config never checks retention_days/idle_lock_minutes/company/language/appearance types or ranges",
+        "retention_days saved from Settings but Database.apply_retention has no caller; display_timezone saved but current_filter builds dates in UTC"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "export_paging_bypasses_streaming",
+      "summary": "GUI export accumulates all rows via repeated calls.query paging instead of a streamed export op",
+      "confidence": "medium",
+      "suggestion": "Add a service-side export op (or chunked rows op) feeding iter_calls into export_xlsx; at minimum break on empty page and pass progress/cancel.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "_export_rows loops page_size=500 while len(rows)<total with no break on empty page, holding every row dict in GUI memory before export_xlsx/export_pdf",
+        "db.iter_calls already streams in batches and export_xlsx accepts an iterator with progress/cancel hooks the GUI never passes"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "idle_poll_refreshes_session",
+      "summary": "Idle check poll refreshes the server session it is meant to expire",
+      "confidence": "medium",
+      "suggestion": "Make the idle check local (cache idle minutes at login/settings load) or add a non-refreshing session peek; update activity on real user interaction.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "_check_idle calls backend config.get every 60s; ServiceCore.handle validates the session and AuthService.validate_session sets session['last']=now on success",
+        "GUI _last_activity updates only in show_page/refresh_logs, so typing in Settings does not count as activity either"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "sleep_based_synchronization",
+      "summary": "Async ingest tests rely on fixed sleeps and a free-port race instead of flush/polling",
+      "confidence": "high",
+      "suggestion": "Wait via pipeline.flush() where reachable or a poll-until deadline helper; bind collectors to port 0 and read back the actual port.",
+      "related_files": [
+        "tests/test_core.py",
+        "tests/test_reports_ui.py"
+      ],
+      "evidence": [
+        "10 time.sleep(0.4-0.8) calls after send_records before asserting db stats; only test_pipeline_group_commit_counters calls core.pipeline.flush()",
+        "configured() binds port 0, reads the port, closes, then asks the collector to bind it\u2014another process can take it in between"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "circular_parser_oracle",
+      "summary": "Parser tests use the simulator's own field layout as the expected truth",
+      "confidence": "high",
+      "suggestion": "Add a few hand-written literal SMDR records (including quoted name with comma, DST-ambiguous time) with independently derived expectations.",
+      "related_files": [
+        "tests/test_parser.py",
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/parser.py"
+      ],
+      "evidence": [
+        "make_record writes fields[0..36] by index and parse_record reads FIELD_NAMES by the same indices; every parser test input comes from make_record",
+        "No literal golden SMDR line from Avaya documentation/fixtures exists in tests, so a shared off-by-one would be invisible"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "windows_production_path_untested",
+      "summary": "Named-pipe IPC and Windows service have pragma-no-cover and only launch smoke coverage",
+      "confidence": "high",
+      "suggestion": "Add a Windows CI test that starts the service core pipe and runs health/login/query/backup ops through NamedPipeClient.",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/windows_service.py",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "NamedPipeClient, serve_named_pipe, _pipe_security_attributes and the service class are all pragma: no cover; no test exercises a pipe request/response or DACL fallback",
+        "Workflow smoke verifies service Running and UI MainWindowHandle, not health/login/query over the pipe"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "failure_path_gaps",
+      "summary": "Spool corruption, oversized frames, restore rollback and auth expiry are untested",
+      "confidence": "medium",
+      "suggestion": "Add focused tests: torn/corrupt spool tail stops replay cleanly, oversized frame quarantines, forced restore failure rolls back, expired session is rejected.",
+      "related_files": [
+        "tests/test_core.py",
+        "src/raneen_smdr/spool.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/auth.py"
+      ],
+      "evidence": [
+        "Tests cover happy replay and bad-backup validation, but not torn spool tail, SpoolFull, compact_if_drained, oversized/truncated connect-mode frames, restore failure after swap, or idle-session expiry",
+        "These are the paths that decide data-loss behavior, yet each is a small deterministic unit test"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "collector_callback_arity_mismatch",
+      "summary": "Collector on_frame contract disagrees with its default and docstring",
+      "confidence": "high",
+      "suggestion": "Make the default lambda accept force_quarantine=False, delete the on_session mention or implement it, and type on_frame as Callable[[bytes,str,bool],str].",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "collector.py:63-70 documents on_frame(payload, peer_ip) plus on_session and defaults to lambda payload, peer; collector.py:202 calls on_frame(frame, peer_ip, force_quarantine); Pipeline.on_frame has the 3-arg shape"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "mixed_error_return_contracts",
+      "summary": "Sibling APIs return errors as strings, tuples, dicts, or exceptions",
+      "confidence": "medium",
+      "suggestion": "Document one convention per layer in module docstrings (e.g. domain returns error-code|None, IPC always ok/error, transport raises ConnectionError) and convert backup/test_bind or annotate them as the tuple layer.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "auth/validate_config return str|None; backup/test_bind return tuple[bool,str]; login returns tuple[token|None,str|None]; handle returns ok/error dict; export_xlsx raises InterruptedError and IPC clients raise ConnectionError"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "wide_positional_and_dict_bag_apis",
+      "summary": "Wide positional functions and untyped dict bags hide boundary shape",
+      "confidence": "medium",
+      "suggestion": "Introduce small dataclasses/TypedDicts already in the codebase style (like CallFilter/ParsedLeg) for ingest frame and report options, and type IPC params per op or at least the config/filter dicts.",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "ingest_frame takes 8 positional params, ensure_source 6, export_xlsx 7; handle/_filter/config/report rows are plain dicts whose keys are only discoverable in implementations"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "backend_call_failure_shape_differs",
+      "summary": "LocalBackend and PipeBackend call() fail differently",
+      "confidence": "medium",
+      "suggestion": "Wrap LocalBackend.call in the same try/except returning SERVICE_UNAVAILABLE/INTERNAL_ERROR dicts and return a copy of config from handle's config.get.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "PipeBackend.call converts ConnectionError to {ok:False,error:SERVICE_UNAVAILABLE} (main_window.py:48-52); LocalBackend.call lets core exceptions propagate (31-37); config.get also returns live dict locally vs copy over pipe"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "pipe_dacl_silent_fallback",
+      "summary": "Named-pipe DACL failure silently falls back to default DACL",
+      "confidence": "high",
+      "suggestion": "Fail closed or log a prominent degraded event via core.db.log_event when the DACL cannot be built, and narrow the except to the lookup/conversion errors expected.",
+      "related_files": [
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "_pipe_security_attributes catches bare Exception and returns None (ipc.py:224-225); serve_named_pipe then creates the pipe with attrs=None and no event is logged, while the docstring claims group restriction"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "local_backend_auth_bypass_paths",
+      "summary": "GUI backup/restore bypass session gate via direct core access",
+      "confidence": "medium",
+      "suggestion": "Route LocalBackend backup/restore through backend.call('data.backup'/'data.restore') with staging semantics, or explicitly validate the session token before the direct calls.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "main_window.py:758-786 hasattr(backend,'core') branches call backend.core.db.backup_to and restore_database(core, path) directly instead of the auth-gated data.backup/data.restore ops used by PipeBackend"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "magic_op_and_error_strings",
+      "summary": "Operation and error strings are unshared magic literals",
+      "confidence": "low",
+      "suggestion": "Define op/error constants once (e.g. in ipc.py) and import them in service_core and main_window so a renamed op cannot silently desync auth handling.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "'auth.login'/'auth.logout' token handling is duplicated in ipc.py:145,198 and main_window.py:33; AUTH_REQUIRED and op names are literals at every call site with no constants module"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "ai_generated_debt",
+      "identifier": "duplicated_ipc_boilerplate",
+      "summary": "IPC transport boilerplate copied across clients and servers",
+      "confidence": "medium",
+      "suggestion": "Extract _make_request/_apply_token_response/_dispatch helpers in ipc.py shared by both clients and both servers; keep transport-specific read/write closures only.",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "recv_exact defined at ipc.py:74,134,185,254; request construction and auth.login/logout token handling duplicated at ipc.py:130-148 and 172-200 and again in main_window.py:31-37; protocol/error dispatch duplicated at ipc.py:93-101 and 266-274"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "ai_generated_debt",
+      "identifier": "scattered_inline_imports",
+      "summary": "Repeated inline imports where top-level imports would do",
+      "confidence": "low",
+      "suggestion": "Hoist non-circular, non-optional imports to module top (os/shutil/uuid/json/time/socket/datetime); keep only pywin32/Qt/openpyxl lazy imports with their boundary rationale.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "auth.py imports utc_now inside three methods (83,151,166); main_window.restore imports os/shutil/uuid inline (789-791) and diagnostics imports json inline (816); service_core imports time/socket/datetime inline"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "gui_direct_core_dual_path",
+      "summary": "GUI backup/restore still use direct-core path beside IPC path",
+      "confidence": "medium",
+      "suggestion": "Give LocalBackend the same staging/backup semantics behind backend.call so MainWindow has one path; delete the hasattr branches.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "hasattr(backend,'core') branches at main_window.py:758 and 783 call db.backup_to/restore_database directly; PipeBackend path uses data.backup/data.restore with staging, so fixes must be made twice"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "dev_simulator_in_production_package",
+      "summary": "Dev-only simulator ships in production package and CLI",
+      "confidence": "low",
+      "suggestion": "Exclude simulator from frozen specs or gate the CLI command behind an explicit dev flag, keeping sample_records importable for tests via a test helper.",
+      "related_files": [
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "simulator.py docstring says development/tests only, yet __main__.py:20,38-42 exposes 'simulator' command in the installed entry point and setuptools packages include the module"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "future_annotations_residue",
+      "summary": "Unnecessary __future__ annotations shim in every module",
+      "confidence": "low",
+      "suggestion": "Remove the future import repo-wide in one mechanical commit after confirming no runtime annotation introspection depends on string annotations.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/db.py",
+        "pyproject.toml"
+      ],
+      "evidence": [
+        "pyproject requires-python >=3.12 where X|Y annotations work natively, yet all 17 production modules carry from __future__ import annotations"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "package_organization",
+      "identifier": "flat_core_directory_overload",
+      "summary": "Flat 14-file core mixes five concerns without subpackages",
+      "confidence": "medium",
+      "suggestion": "Staged reorg: (1) move simulator to tests/tools and checksum.py to tools/; (2) create ingest/ (collector,pipeline,spool,parser), store/ (db,backup), transport/ (ipc,windows_service) keeping service_core/auth/reports at package root; (3) update imports with sed/ruff and validate via python -m pytest and python -m compileall src scripts.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "Packet: src/raneen_smdr 14 files/2619 LOC spanning collector/pipeline/spool/parser, db/backup, auth, ipc/windows_service, reports, simulator; ui->core is the only coupling edge (4), so a split has a clean boundary"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "package_organization",
+      "identifier": "reports_placement_blurs_ui_boundary",
+      "summary": "Qt-dependent reports module sits in core, imported by UI",
+      "confidence": "low",
+      "suggestion": "Move reports.py under ui/ (its only production importer) in the same staged reorg, updating tools/benchmark and tests imports; validate with pytest tests/test_reports_ui.py.",
+      "related_files": [
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "reports.py export_pdf imports PySide6 and main_window imports export_pdf/export_xlsx/build_report_html directly, while all other GUI data access goes through backend.call IPC"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "pipeline_thread_in_constructor",
+      "summary": "Pipeline starts worker thread in __init__ before session_id/replay are set",
+      "confidence": "high",
+      "suggestion": "Add Pipeline.start() called after session_id assignment and replay, or pass session_id into the constructor; keep construction side-effect-free.",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "pipeline.py:429-431 (file-local 41-43) starts daemon worker in __init__",
+        "service_core.py:97-100 constructs Pipeline, then assigns session_id, then replay_pending(); frames queued in between would ingest with session_id=None"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "checksum_import_side_effect",
+      "summary": "scripts/checksum.py does file I/O at import time",
+      "confidence": "high",
+      "suggestion": "Wrap in main(argv) under if __name__ == '__main__'.",
+      "related_files": [
+        "scripts/checksum.py"
+      ],
+      "evidence": [
+        "checksum.py:2-7 reads sys.argv[1], reads the file, writes .sha256 and prints at module scope with no main()/__main__ guard"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "stale_lazy_import_shims",
+      "summary": "Function-level db imports remain where no import cycle exists",
+      "confidence": "high",
+      "suggestion": "Hoist utc_now/Database to top-level imports in auth/collector/backup; keep only platform/optional-dependency lazy imports.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py imports .db.utc_now inside three methods; collector.py:217 inside _deliver; backup.py imports .db.Database inside restore_database while already importing SCHEMA_VERSION from .db at top level",
+        "db.py imports only stdlib, so none of these deferrals breaks a cycle (unlike the justified Qt/pywin32/openpyxl deferrals)"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "mutable_module_tables_unfrozen",
+      "summary": "Shared config/string/token tables are mutable module globals",
+      "confidence": "medium",
+      "suggestion": "Annotate as Final and/or wrap in MappingProxyType/tuple so the constant contract is enforced, not conventional.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/i18n.py",
+        "src/raneen_smdr/ui/theme.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG (service_core.py:20), STRINGS, TOKENS, COLUMNS are plain dict/list globals; correctness relies on every consumer copying (ServiceCore does) and nobody mutating"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "design_coherence",
+      "identifier": "main_window_mixed_responsibilities",
+      "summary": "MainWindow mixes construction, actions, export and backup/restore staging",
+      "confidence": "high",
+      "suggestion": "Extract page builders or a settings/logs controller only where it removes coupling, and move backup/restore staging behind LocalBackend/PipeBackend operations so MainWindow calls one backend method.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "819 lines, ~30 methods; _settings_page 112 lines and _logs_page 92 lines build widgets that apply_language (71 lines) then re-labels",
+        "backup()/restore() (lines 750-809) branch on hasattr(self.backend,'core') and implement staging/manifest copying in the window instead of behind the backend interface"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "design_coherence",
+      "identifier": "db_repository_accumulation",
+      "summary": "db.py accumulates schema, ingest, query, settings, backup and retention",
+      "confidence": "medium",
+      "suggestion": "Keep the single Database owner but split query/report reads and backup/retention into modules operating on Database, leaving schema+ingest+settings in db.py.",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "522 lines spanning _MIGRATION_1 DDL, ingest_frame/_correlate, _where/query_calls/summary/iter_calls, get/set_setting, log_event, backup_to, apply_retention",
+        "Mitigant: all share one connection/lock and single-writer invariant, so this is accumulation, not incoherence"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "8214dc90aab19664",
+      "concern_file": "src/raneen_smdr/parser.py",
+      "reasoning": "parse_record is long but single-responsibility sequential field mapping with early returns for bad encoding/empty/too-few/bad-start; nesting-depth signal does not reflect real control-flow depth."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "fcef63ce913c624d",
+      "concern_file": "src/raneen_smdr/reports.py",
+      "reasoning": "reports.py functions are linear builders/exporters; apparent depth comes from f-string HTML/CSS and label dicts, not nested logic."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "5599e4e5c9d24060",
+      "concern_file": "src/raneen_smdr/spool.py",
+      "reasoning": "spool.py is 109 lines with flat append/checkpoint/read/compact methods; no meaningful nesting problem."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "8dfb7686626d9e75",
+      "concern_file": "src/raneen_smdr/simulator.py",
+      "reasoning": "Not dead: reached via __main__ 'simulator' command and used by tools/benchmark.py make_record/sample_records."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "f0ea6f870c5171b2",
+      "concern_file": "src/raneen_smdr/windows_service.py",
+      "reasoning": "Not dead: entry via scripts/service_entry.py and __main__ collector/service commands; pywin32 class is import-guarded by design."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "441b81f054718b21",
+      "concern_file": "tools/benchmark.py",
+      "reasoning": "Standalone measurement tool invoked directly (python tools/benchmark.py); zero importers is expected."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "a57142879e293e79",
+      "concern_file": "scripts/admin_entry.py",
+      "reasoning": "7-line PyInstaller launcher boilerplate is intentional and documented; extracting a shared launcher would add indirection for three tiny entry scripts."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "dfca52e6d557da6b",
+      "concern_file": "src/raneen_smdr/__main__.py",
+      "reasoning": "Function-level imports in __main__ are deliberate and documented (avoid Qt/pywin32/service imports for unrelated commands and relative-import crashes in frozen exes), not a circular-import workaround."
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "collector_default_on_frame_arity",
+      "summary": "Default on_frame takes 2 args but _deliver passes 3",
+      "confidence": "high",
+      "suggestion": "Change default to lambda payload, peer, force_quarantine=False: 'accepted' and type the callback.",
+      "related_files": [
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "collector.py:70 default lambda payload,peer; collector.py:203 calls self.on_frame(frame, peer_ip, force_quarantine)",
+        "TypeError is caught by _deliver's broad except and misreported as INGEST_FAILED/degraded, masking the contract bug"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "collector_docstring_vs_pipeline",
+      "summary": "Collector docstring promises durable spool + on_session; neither exists",
+      "confidence": "high",
+      "suggestion": "Rewrite the docstring to the real contract (queue + group-commit window) or make on_frame spool synchronously; remove on_session mention.",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "collector.py:62-64 docstring; no on_session parameter in __init__",
+        "pipeline.py on_frame queues in memory and returns 'queued'; durability happens later in the worker batch"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "restore_lineage_claim_unimplemented",
+      "summary": "Restore docstring claims identity-checked spool replay that code does not do",
+      "confidence": "high",
+      "suggestion": "Either implement lineage check/replay or correct the docstring, and always close/recreate pipeline (or rebind pipeline.db) after restore regardless of collector restart.",
+      "related_files": [
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "backup.py:45-48 docstring vs 58-64 flush+checkpoint-to-size+compact with no identity comparison",
+        "After DB swap, core.pipeline.db still points at the old closed Database until _start_collector runs; if restored config has no pbx_ip, the stale pipeline remains"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "framer_max_frame_bypass",
+      "summary": "Oversized newline-terminated frames bypass MAX_FRAME quarantine",
+      "confidence": "high",
+      "suggestion": "Check frame length before appending and flag oversized regardless of terminator.",
+      "related_files": [
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "Framer.feed sets oversized only when find(b'\\n')<0 and buffer>max_frame; a 1MiB line ending in \\n is returned as a normal frame"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "flush_timeout_silent",
+      "summary": "Pipeline.flush silently returns after 60s without signalling incomplete commit",
+      "confidence": "high",
+      "suggestion": "Return bool/raise on timeout and have backup/restore abort or warn when flush did not complete.",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "pipeline.py:53-58 done.wait(timeout=60) ignores the boolean result; backup/restore/close proceed as if drained"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "contract_coherence",
+      "identifier": "ipc_unvalidated_json_shape",
+      "summary": "read_message/validate_config assume dict/str shapes IPC peers may not send",
+      "confidence": "medium",
+      "suggestion": "Validate request is a dict and config field types (reject bool port, non-str IPs) returning INVALID_INPUT/INVALID_* codes.",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "ipc.py:28-38 returns json.loads result annotated dict|None; _handle and serve_named_pipe call request.get",
+        "service_core.validate_config calls .strip() on cfg pbx_ip/bind_ip and isinstance(port,int) accepts bool; non-string IPC params raise AttributeError -> INTERNAL_ERROR"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "connected_state_label_mismatch",
+      "summary": "Connected collector state is displayed as degraded",
+      "confidence": "high",
+      "suggestion": "Map state->i18n key explicitly, e.g. {'connected':'connected_state',...}, and default unknown states to degraded.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "collector sets stats.state='connected'; main_window allowlist checks 'connected_state' (i18n key) so 'connected' falls through to t('degraded')"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "export_rows_no_progress_loop",
+      "summary": "_export_rows can loop forever when a page returns no rows",
+      "confidence": "high",
+      "suggestion": "Break/return on not ok or empty page and surface the error to the export caller.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "while len(rows)<total: extend with page rows; no check that result ok or rows non-empty, page increments unboundedly on error/auth expiry"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "dead_advance_checkpoint_path",
+      "summary": "Pipeline._process advance_checkpoint branch is dead and unsafe if used",
+      "confidence": "high",
+      "suggestion": "Remove the parameter and branch; always advance via _advance_checkpoint.",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "All callers pass advance_checkpoint=False; True branch set_checkpoint(spool.size()) without db.sync(), unlike _advance_checkpoint which syncs first"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "pipeline_sentinel_consumed_mid_batch",
+      "summary": "Worker consumes close sentinel mid-batch and keeps running",
+      "confidence": "medium",
+      "suggestion": "Track a stop flag when sentinel is seen mid-batch and return after committing the batch.",
+      "related_files": [
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "_run inner loop breaks on item None but does not return; sentinel is lost and worker blocks on next queue.get()"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "apply_language_resets_selections",
+      "summary": "Language switch resets mode/appearance/filter combo selections",
+      "confidence": "high",
+      "suggestion": "Save currentData before clear and restore index by data after refill.",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "apply_language combo.clear()+addItem for setup_mode/cfg_mode/gen_appearance/f_direction/f_status without saving/restoring currentData; save_general then leaves appearance showing system"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "logic_clarity",
+      "identifier": "noop_entry_and_env_lines",
+      "summary": "No-op argv reassignment and empty QT_QPA_PLATFORM setdefault",
+      "confidence": "medium",
+      "suggestion": "Delete both lines, or set a real platform value only when intentionally overriding.",
+      "related_files": [
+        "scripts/service_entry.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "service_entry.py:11 identity slice assignment; __main__.py:63 setdefault QT_QPA_PLATFORM to '' (empty platform name) before importing QApplication"
+      ],
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "untyped_config_and_ipc_dicts",
+      "summary": "Config and IPC payloads are bare dicts with no TypedDict/dataclass",
+      "confidence": "high",
+      "suggestion": "Introduce a Config TypedDict (or dataclass), request/response TypedDicts, and a Backend Protocol with call(op:str,params:dict|None)->dict.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG/validate_config/_apply_config/_filter all dict; handle(op,params:dict)->dict; LocalBackend/PipeBackend call(op,params) unannotated with no shared Protocol"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "stringly_typed_categories",
+      "summary": "Mode/state/direction/status/lang are plain str instead of Literal/Enum",
+      "confidence": "high",
+      "suggestion": "Use Literal aliases (Mode, CollectorState, Direction, Status, Lang) at producers and consumers.",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/parser.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "Collector mode validated by assert; CollectorStats.state, ParsedLeg.direction/status/time_quality are str with values only in comments",
+        "reports.row_values indexes DIRECTION_LABELS[lang] and KeyErrors on unknown lang"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "unannotated_public_boundaries",
+      "summary": "Key public parameters/returns lack annotations",
+      "confidence": "medium",
+      "suggestion": "Annotate with Database/ServiceCore/Callable/Iterable[dict]/Iterator[dict] as appropriate; use TYPE_CHECKING imports to avoid cycles.",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "AuthService(db), restore_database(core), Collector(on_frame), Pipeline._process params, export_xlsx rows/progress/cancel, Database.get_setting/set_setting/iter_calls return"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "lastrowid_return_overpromise",
+      "summary": "-> int returns can be None from sqlite lastrowid",
+      "confidence": "medium",
+      "suggestion": "Assert/guard lastrowid is not None after insert (raise on failure) so the annotation is honest.",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "ensure_source, start_session, _insert_leg, _correlate return cur.lastrowid typed int/int|None inconsistently; integrity_check fetchone()[0] typed str"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "any_flows_into_typed_fields",
+      "summary": "IPC Any values flow unchecked into typed CallFilter/config arithmetic",
+      "confidence": "high",
+      "suggestion": "Validate/coerce at the IPC boundary (types for filter/config fields, dict check in read_message) before constructing typed objects.",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "_filter constructs CallFilter from params.get values without isinstance checks; idle_lock_minutes arithmetic on cfg value; read_message dict|None can return non-dict JSON"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "review_quality": {
+    "batch_count": 20,
+    "dimension_coverage": 0.05,
+    "evidence_density": 1.742,
+    "high_score_missing_issue_note": 0
+  },
+  "context_updates": {
+    "cross_module_architecture": {
+      "add": [
+        {
+          "header": "Linear ingest pipeline matches architecture doc",
+          "description": "Collector, spool, parser, db, service_core, ipc and ui form the documented one-way chain, so a new developer can trace a frame end to end by following imports.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Function-level imports are mostly platform guards",
+          "description": "Most deferred imports guard pywin32/Qt/openpyxl or frozen-entry behaviour and are explained in comments; they are not primarily cycle workarounds, except utc_now and backup/restore.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "ServiceCore is the shared mutable hub",
+          "description": "Collector, pipeline, db, auth and config all live as public attributes on ServiceCore and are mutated by backup.py and read by windows_service/main_window, because it doubles as composition root and runtime state.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "high_level_elegance": {
+      "add": [
+        {
+          "header": "Module names map to domain capabilities",
+          "description": "Collector/spool/parser/pipeline/db/auth/backup/reports/ipc each own one recognisable capability, so navigation is by product concept rather than history.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Docs and version claims match runtime",
+          "description": "README, ARCHITECTURE, AGENTS, pyproject and __init__ agree on two screens, IPC boundary, row=leg and 0.9.1-rc.2 pre-release status, making the contracts trustworthy.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Flat package, no premature layering",
+          "description": "14 modules in one package plus ui/ is proportionate for 3.8k LOC; the cost is oversized owners, not missing layers.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "convention_outlier": {
+      "add": [
+        {
+          "header": "Frozen-entry import convention is documented",
+          "description": "scripts/ launchers use absolute imports and __main__ uses absolute raneen_smdr.* imports, each explaining the PyInstaller parent-package crash, so the apparent inconsistency is deliberate.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Uniform module docstrings and future annotations",
+          "description": "Every production module opens with a responsibility docstring and from __future__ import annotations, giving a predictable file shape.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Error codes are SCREAMING_SNAKE strings",
+          "description": "INVALID_PORT, AUTH_REQUIRED, CHECKSUM_MISMATCH etc. form a consistent vocabulary even though the container shape carrying them varies by module.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "error_consistency": {
+      "add": [
+        {
+          "header": "Degraded state instead of silent death",
+          "description": "Collector and pipeline record state/last_error and keep running on ingest failure, because a collector that dies silently loses call records.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "IPC errors are redacted by design",
+          "description": "INTERNAL_ERROR responses never carry stack traces or data across the pipe, a deliberate security boundary \u2014 the missing piece is a server-side log, not client detail.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Restore/config apply roll back on failure",
+          "description": "Config apply and database restore both snapshot and roll back, so failure modes are recoverable rather than half-applied.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "naming_quality": {
+      "add": [
+        {
+          "header": "Domain vocabulary is consistent and honest",
+          "description": "Leg, quarantine, suspected_repeat, unresolved_time and spool checkpoint mean the same thing in code, docs and UI, reflecting the row=leg invariant.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Module names predict contents",
+          "description": "collector/spool/parser/pipeline/auth/backup/reports/ipc need no explanation to a developer who knows the product, matching ARCHITECTURE.md.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "abstraction_fitness": {
+      "add": [
+        {
+          "header": "Direct modules, no speculative interfaces",
+          "description": "Parser, collector, spool, pipeline, db, auth and ipc are concrete domain modules; extension happens by composition (on_frame callback, backend call) rather than Protocol hierarchies, keeping traceability high.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Dataclasses at parse and filter seams",
+          "description": "ParsedLeg/ParseResult/CallFilter give the two most shape-sensitive internal contracts explicit fields, which is why dict bags elsewhere stand out as inconsistency rather than house style.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Private reach-through marks weak boundaries",
+          "description": "Where a collaborator needs db.conn, pipeline._queue or core._start_collector, the owning class is missing a domain method; these spots predict change coupling.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "dependency_health": {
+      "add": [
+        {
+          "header": "Stdlib-first, five runtime dependencies",
+          "description": "SQLite, sockets, CSV, JSON and zoneinfo come from stdlib; each third-party package maps to one product capability, minimizing supply-chain and installer weight.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Essentials variant and spec excludes",
+          "description": "PySide6-Essentials plus PySide6 excludes in service/admin specs keep the collector service free of GUI weight, matching the process split.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Windows deps are least reproducible",
+          "description": "pywin32/tzdata decide whether the shipped service starts, yet they are the only unpinned runtime dependencies, so Windows builds can drift without a code change.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "low_level_elegance": {
+      "add": [
+        {
+          "header": "Why-comments at durability decision points",
+          "description": "Spool, pipeline and db explain fsync/checkpoint tradeoffs with measurements at the exact lines implementing them, so local reasoning does not require archaeology.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Guard-clause parser with quality flags",
+          "description": "parse_record rejects early with error codes and flags unknown values instead of nesting, keeping a 116-line function linear and auditable.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Copy-paste marks transport internals",
+          "description": "Repeated recv/token/framing blocks are where behavior has already diverged (connect-mode truncated frame), indicating extraction pressure is real, not aesthetic.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "mid_level_elegance": {
+      "add": [
+        {
+          "header": "Single op surface with central auth gate",
+          "description": "All GUI operations funnel through ServiceCore.handle where health/setup/login are explicit exceptions and everything else requires a session, making authorization review tractable.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Validate-then-swap config with rollback",
+          "description": "_apply_config stops the old collector, starts the new one, and restores previous config/collector on bind failure, so seam failures do not strand the service unconfigured.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Dict and string contracts drift silently",
+          "description": "Because ops, config, rows and states are dicts/strings, mismatches like connected vs connected_state compile and run while producing wrong behavior.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "test_strategy": {
+      "add": [
+        {
+          "header": "Real-socket integration over mocking",
+          "description": "Collector, pipeline, spool, DB and IPC are exercised together over loopback with synthetic SMDR, so seam regressions surface without mock maintenance.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Frozen-entry regression simulation",
+          "description": "test_frozen_entry reproduces PyInstaller's top-level execution in-process and via subprocess, guarding the exact crash that shipped in rc.2.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No coverage measurement or gate",
+          "description": "Neither pyproject nor CI configures coverage, so untested production paths (named pipe, service) stay invisible in routine runs.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    },
+    "api_surface_coherence": {
+      "add": [
+        {
+          "header": "Uniform IPC ok/error envelope",
+          "description": "Every GUI operation goes through call(op, params) and ServiceCore.handle returns {ok,error}, so UI code has one predictable failure shape despite varied internals.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Synchronous threaded model throughout",
+          "description": "No async APIs coexist with sync ones; concurrency is threads plus the pipeline queue, keeping call semantics uniform.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "authorization_consistency": {
+      "add": [
+        {
+          "header": "Central session gate in ServiceCore",
+          "description": "All protected ops pass one validate_session check before dispatch, so adding an op cannot accidentally skip auth.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Layered local trust boundaries",
+          "description": "Pipe DACL, installer directory ACLs, LocalService account, and uac_admin reset tool reinforce app-level auth instead of relying on it alone.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "ai_generated_debt": {
+      "add": [
+        {
+          "header": "Why-comments, not restating comments",
+          "description": "Comments record durability, ACL, and packaging constraints a reader cannot infer from code, so they earn their place.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No debug-logging noise",
+          "description": "Diagnostics go through log_event/stats last_error with redaction, not print/console dumps in production paths.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "incomplete_migration": {
+      "add": [
+        {
+          "header": "Documented bounded dual paths",
+          "description": "Argon2/PBKDF2, pipe/loopback, and service/console coexistence each carry an ADR or docstring stating which is canonical and why the other exists.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No deprecated symbols or stale TODOs",
+          "description": "Search finds no TODO/FIXME/deprecated markers in src, so there is no abandoned migration residue confusing extension choices.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "package_organization": {
+      "add": [
+        {
+          "header": "One-way ui to core coupling",
+          "description": "Packet coupling matrix shows only ui -> core edges, so the GUI/core boundary is structurally respected even where reports blur it.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Self-describing module names",
+          "description": "collector/spool/pipeline/service_core names let a developer predict contents despite flat layout, reducing navigation cost.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "initialization_coupling": {
+      "add": [
+        {
+          "header": "Explicit ServiceCore construction order",
+          "description": "ServiceCore.__init__ sequences directories, Database, Spool, AuthService and config in one readable place, so boot dependencies are discoverable without tracing globals.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Documented lazy platform imports",
+          "description": "Qt, pywin32, openpyxl and entry-point imports are deferred with comments explaining the PyInstaller/Windows reason, keeping headless import cheap and safe.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No import-time environment reads",
+          "description": "Environment access happens inside functions (default_data_dir, __main__), so importing modules in tests does not depend on ambient env.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "design_coherence": {
+      "add": [
+        {
+          "header": "Clear backend module ownership",
+          "description": "Collector=transport, Pipeline=spool/parse/ingest, Database=single-writer repository, ServiceCore=coordinator, IPC=framing; module names predict contents.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Entry-point scripts stay tiny",
+          "description": "scripts/*_entry.py are minimal documented PyInstaller launchers rather than duplicated application logic.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "contract_coherence": {
+      "add": [
+        {
+          "header": "Consistent error-code conventions",
+          "description": "Auth, backup, collector and ServiceCore consistently return stable machine-readable codes instead of raising or returning bare None on expected failures.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Parser never invents data",
+          "description": "parse_record returns ParseResult(None, code) for bad input and None for missing optional fields, matching its documented conservative contract.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "logic_clarity": {
+      "add": [
+        {
+          "header": "Guard-clause parser and auth flow",
+          "description": "parse_record and AuthService use early returns with explicit error codes, keeping the happy path flat and auditable.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Durability ordering is commented and followed",
+          "description": "Pipeline advances the spool checkpoint only after db.sync(), with the reason stated at the call site.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    },
+    "type_safety": {
+      "add": [
+        {
+          "header": "Dataclasses for core domain objects",
+          "description": "ParsedLeg, ParseResult, CallFilter and CollectorStats give the ingest/query core real, checkable shapes.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No type-ignore escapes",
+          "description": "The codebase uses future annotations consistently with zero type: ignore comments, so annotations present are meant to hold.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  },
+  "review_scope": {
+    "reviewed_files_count": 0,
+    "successful_batch_count": 20,
+    "full_sweep_included": false,
+    "total_files": 23,
+    "imported_dimensions": [
+      "abstraction_fitness",
+      "ai_generated_debt",
+      "api_surface_coherence",
+      "authorization_consistency",
+      "contract_coherence",
+      "convention_outlier",
+      "cross_module_architecture",
+      "dependency_health",
+      "design_coherence",
+      "error_consistency",
+      "high_level_elegance",
+      "incomplete_migration",
+      "initialization_coupling",
+      "logic_clarity",
+      "low_level_elegance",
+      "mid_level_elegance",
+      "naming_quality",
+      "package_organization",
+      "test_strategy",
+      "type_safety"
+    ]
+  },
+  "provenance": {
+    "kind": "blind_review_batch_import",
+    "blind": true,
+    "runner": "dry-run",
+    "run_stamp": "20261225_152622",
+    "created_at": "2026-12-25T15:31:38+00:00",
+    "batch_count": 20,
+    "batch_indexes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "packet_path": "/home/hatch/workspace/raneen-smdr/.desloppify/review_packet_blind.json",
+    "packet_sha256": "8555af2ceeb70890cf32ad4cc043ebc1021cdfd18b28001e9b464be2238ec5af"
+  },
+  "assessment_coverage": {
+    "scored_dimensions": [
+      "naming_quality",
+      "logic_clarity",
+      "type_safety",
+      "contract_coherence",
+      "error_consistency",
+      "abstraction_fitness",
+      "ai_generated_debt",
+      "high_level_elegance",
+      "mid_level_elegance",
+      "low_level_elegance",
+      "cross_module_architecture",
+      "initialization_coupling",
+      "convention_outlier",
+      "dependency_health",
+      "test_strategy",
+      "api_surface_coherence",
+      "authorization_consistency",
+      "incomplete_migration",
+      "package_organization",
+      "design_coherence"
+    ],
+    "selected_dimensions": [
+      "naming_quality",
+      "logic_clarity",
+      "type_safety",
+      "contract_coherence",
+      "error_consistency",
+      "abstraction_fitness",
+      "ai_generated_debt",
+      "high_level_elegance",
+      "mid_level_elegance",
+      "low_level_elegance",
+      "cross_module_architecture",
+      "initialization_coupling",
+      "convention_outlier",
+      "dependency_health",
+      "test_strategy",
+      "api_surface_coherence",
+      "authorization_consistency",
+      "incomplete_migration",
+      "package_organization",
+      "design_coherence"
+    ],
+    "imported_dimensions": [
+      "abstraction_fitness",
+      "ai_generated_debt",
+      "api_surface_coherence",
+      "authorization_consistency",
+      "contract_coherence",
+      "convention_outlier",
+      "cross_module_architecture",
+      "dependency_health",
+      "design_coherence",
+      "error_consistency",
+      "high_level_elegance",
+      "incomplete_migration",
+      "initialization_coupling",
+      "logic_clarity",
+      "low_level_elegance",
+      "mid_level_elegance",
+      "naming_quality",
+      "package_organization",
+      "test_strategy",
+      "type_safety"
+    ],
+    "missing_dimensions": []
+  }
+}

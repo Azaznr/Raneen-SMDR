@@ -1,0 +1,105 @@
+{
+  "batch": "authorization_consistency",
+  "batch_index": 12,
+  "assessments": {
+    "authorization_consistency": 82.5
+  },
+  "dimension_notes": {
+    "authorization_consistency": {
+      "evidence": [
+        "Single central gate: ServiceCore.handle (service_core.py:119-144) allows only health.get, setup.initialize when no account exists, and auth.login unauthenticated; every other op requires validate_session before dispatch",
+        "Audit events are logged for account creation, login success/failure, password change, OS-admin reset, config apply/rollback, and database restore (auth.py, service_core.py:250-256, backup.py:79)",
+        "Named pipe uses REJECT_REMOTE_CLIENTS plus a DACL for SYSTEM/Admins/RaneenSMDRUsers (ipc.py:205-246), installer ACLs DB/spool to admins/system/LocalService with only backups read and staging write for the GUI group, and admin.spec sets uac_admin=True",
+        "But _pipe_security_attributes silently returns None on any exception (ipc.py:224-225), falling back to the default DACL with no log event, contradicting the stated group restriction",
+        "MainWindow backup/restore branch on hasattr(backend,'core') and call core.db.backup_to/restore_database directly (main_window.py:755-786), bypassing the session-gated data.backup/data.restore ops on the LocalBackend path",
+        "Op names and error codes are magic string literals repeated across service_core.py, ipc.py, and main_window.py with no shared constants; collector _source_allowed returns True when pbx_ip is empty (collector.py:127-133)"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "authorization_consistency": {
+      "dimension_character": "Authorization is unusually centralized for a small app: one session gate, one account, installer ACLs, pipe DACL, and audit logging all point the same way. The exceptions are fallback paths — a silently widened pipe DACL and a direct-core GUI path — rather than missing checks on sibling operations.",
+      "score_rationale": "Near the 80 anchor: a developer can mostly trust coverage, but the two fallback exceptions are exactly the kind of mixed trust boundary that prevents a 90. Single-account scope and the central gate keep it above a merely mixed score."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "pipe_dacl_silent_fallback",
+      "summary": "Named-pipe DACL failure silently falls back to default DACL",
+      "related_files": [
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "_pipe_security_attributes catches bare Exception and returns None (ipc.py:224-225); serve_named_pipe then creates the pipe with attrs=None and no event is logged, while the docstring claims group restriction"
+      ],
+      "suggestion": "Fail closed or log a prominent degraded event via core.db.log_event when the DACL cannot be built, and narrow the except to the lookup/conversion errors expected.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "silent_security_fallbacks"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "local_backend_auth_bypass_paths",
+      "summary": "GUI backup/restore bypass session gate via direct core access",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "main_window.py:758-786 hasattr(backend,'core') branches call backend.core.db.backup_to and restore_database(core, path) directly instead of the auth-gated data.backup/data.restore ops used by PipeBackend"
+      ],
+      "suggestion": "Route LocalBackend backup/restore through backend.call('data.backup'/'data.restore') with staging semantics, or explicitly validate the session token before the direct calls.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "dual_backend_paths"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "magic_op_and_error_strings",
+      "summary": "Operation and error strings are unshared magic literals",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "'auth.login'/'auth.logout' token handling is duplicated in ipc.py:145,198 and main_window.py:33; AUTH_REQUIRED and op names are literals at every call site with no constants module"
+      ],
+      "suggestion": "Define op/error constants once (e.g. in ipc.py) and import them in service_core and main_window so a renamed op cannot silently desync auth handling.",
+      "confidence": "low",
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Fallback/dev paths (LocalBackend, default DACL) were treated as exempt from the production trust model"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "authorization_consistency": {
+      "add": [
+        {
+          "header": "Central session gate in ServiceCore",
+          "description": "All protected ops pass one validate_session check before dispatch, so adding an op cannot accidentally skip auth.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Layered local trust boundaries",
+          "description": "Pipe DACL, installer directory ACLs, LocalService account, and uac_admin reset tool reinforce app-level auth instead of relying on it alone.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

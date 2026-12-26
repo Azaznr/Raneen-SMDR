@@ -1,0 +1,127 @@
+{
+  "batch": "api_surface_coherence",
+  "batch_index": 11,
+  "assessments": {
+    "api_surface_coherence": 77.5
+  },
+  "dimension_notes": {
+    "api_surface_coherence": {
+      "evidence": [
+        "All production APIs are synchronous (threads/queues, no async), and IPC/backend entry points share call(op, params)->dict with {ok,error} envelopes in service_core.py:119, ipc.py:126/167, ui/main_window.py:31/48",
+        "Collector docstring promises on_frame(payload, peer_ip) and an on_session option (collector.py:63-70), but _deliver calls on_frame(frame, peer_ip, force_quarantine) at collector.py:202 and the default lambda accepts only (payload, peer), so the no-callback default raises TypeError caught as degraded",
+        "Wide positional surfaces: Database.ingest_frame 8 params (db.py:245), ensure_source 6 (db.py:206), export_xlsx 7 (reports.py:66), simulator.make_record 17 (simulator.py:14)",
+        "Error contracts mix error-string|None (auth.py, validate_config), tuple[bool,str] (backup.py:13/45, collector.test_bind), tuple[token,error] (auth.login), ok/error dicts (ServiceCore.handle), and exceptions (SpoolFull, ConnectionError, InterruptedError in export_xlsx)",
+        "Untyped dict bags are the main boundary type: handle(op, params: dict, token), config dicts merged with **params, _filter(params), report rows/summary dicts; config.get returns the live self.config dict to LocalBackend callers but a serialized copy over IPC",
+        "Sibling report APIs differ: export_xlsx(rows iterable,...) vs export_pdf(rows: list,...) using len(rows) vs build_report_html(rows, company,...) with dest_path absent, so argument position/iterability must be checked per function"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "api_surface_coherence": {
+      "dimension_character": "The outer IPC surface is coherent and predictable, but inner module APIs rely on dict bags, varied error-return shapes, and a few wide positional signatures. A developer can trust the wire envelope yet must read implementations to know callback arity, iterability, and failure mode.",
+      "score_rationale": "This sits below the 80 anchor (solid but uneven) because recurring irregularities are at real boundaries, not just internals, exemplified by the broken Collector default callback. It stays well above 60 because naming, sync model, and the ok/error IPC envelope are consistent."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "collector_callback_arity_mismatch",
+      "summary": "Collector on_frame contract disagrees with its default and docstring",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "collector.py:63-70 documents on_frame(payload, peer_ip) plus on_session and defaults to lambda payload, peer; collector.py:202 calls on_frame(frame, peer_ip, force_quarantine); Pipeline.on_frame has the 3-arg shape"
+      ],
+      "suggestion": "Make the default lambda accept force_quarantine=False, delete the on_session mention or implement it, and type on_frame as Callable[[bytes,str,bool],str].",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "untyped_callback_contracts"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "mixed_error_return_contracts",
+      "summary": "Sibling APIs return errors as strings, tuples, dicts, or exceptions",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "auth/validate_config return str|None; backup/test_bind return tuple[bool,str]; login returns tuple[token|None,str|None]; handle returns ok/error dict; export_xlsx raises InterruptedError and IPC clients raise ConnectionError"
+      ],
+      "suggestion": "Document one convention per layer in module docstrings (e.g. domain returns error-code|None, IPC always ok/error, transport raises ConnectionError) and convert backup/test_bind or annotate them as the tuple layer.",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "mixed_error_contracts"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "wide_positional_and_dict_bag_apis",
+      "summary": "Wide positional functions and untyped dict bags hide boundary shape",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "ingest_frame takes 8 positional params, ensure_source 6, export_xlsx 7; handle/_filter/config/report rows are plain dicts whose keys are only discoverable in implementations"
+      ],
+      "suggestion": "Introduce small dataclasses/TypedDicts already in the codebase style (like CallFilter/ParsedLeg) for ingest frame and report options, and type IPC params per op or at least the config/filter dicts.",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "dict_bag_boundaries"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "backend_call_failure_shape_differs",
+      "summary": "LocalBackend and PipeBackend call() fail differently",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "PipeBackend.call converts ConnectionError to {ok:False,error:SERVICE_UNAVAILABLE} (main_window.py:48-52); LocalBackend.call lets core exceptions propagate (31-37); config.get also returns live dict locally vs copy over pipe"
+      ],
+      "suggestion": "Wrap LocalBackend.call in the same try/except returning SERVICE_UNAVAILABLE/INTERNAL_ERROR dicts and return a copy of config from handle's config.get.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "dual_backend_paths"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Dict-bag IPC params were never given typed per-op shapes",
+      "Dual Local/Pipe backends evolved without a shared failure contract"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "api_surface_coherence": {
+      "add": [
+        {
+          "header": "Uniform IPC ok/error envelope",
+          "description": "Every GUI operation goes through call(op, params) and ServiceCore.handle returns {ok,error}, so UI code has one predictable failure shape despite varied internals.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Synchronous threaded model throughout",
+          "description": "No async APIs coexist with sync ones; concurrency is threads plus the pipeline queue, keeping call semantics uniform.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

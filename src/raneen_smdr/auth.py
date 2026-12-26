@@ -38,6 +38,38 @@ def validate_password(password: str) -> str | None:
     return None
 
 
+def validate_username(username: str) -> str | None:
+    name = (username or "").strip()
+    if not (3 <= len(name) <= 64):
+        return "INVALID_USERNAME"
+    if any(ch.isspace() or ord(ch) < 32 for ch in name):
+        return "INVALID_USERNAME"
+    return None
+
+
+def password_strength(password: str, username: str = "") -> dict:
+    """Pure scoring for the UI meter; acceptance stays
+    validate_password (length + not-common). Rules are reported so
+    the UI can show a live checklist without inventing policy."""
+    pw = password or ""
+    rules = {
+        "length": len(pw) >= 12,
+        "mixed_case": any(c.islower() for c in pw)
+        and any(c.isupper() for c in pw),
+        "digit": any(c.isdigit() for c in pw),
+        "symbol": any(not c.isalnum() and not c.isspace() for c in pw),
+        "not_common": pw.lower() not in COMMON_PASSWORDS,
+        "not_username": not username
+        or pw.lower() != username.strip().lower(),
+    }
+    score = sum(rules.values()) + (1 if len(pw) >= 20 else 0)
+    level = ("weak" if score <= 2 else "fair" if score <= 4
+             else "good" if score == 5 else "strong")
+    return {"score": score, "max": 7, "level": level, "rules": rules,
+            "acceptable": validate_password(pw) is None
+            and rules["not_username"]}
+
+
 def hash_password(password: str) -> str:
     if HAS_ARGON2:
         return _hasher.hash(password)
@@ -154,15 +186,52 @@ class AuthService:
         if error:
             return error
         row = self.db.conn.execute(
-            "SELECT password_hash FROM app_account WHERE id=1").fetchone()
-        if not verify_password(row[0], current):
+            "SELECT username,password_hash FROM app_account WHERE id=1"
+        ).fetchone()
+        if new.lower() == (row[0] or "").lower():
+            return "PASSWORD_IS_USERNAME"
+        if not verify_password(row[1], current):
             return "INVALID_CREDENTIALS"
+        if new == current:
+            return "PASSWORD_UNCHANGED"
         with self.db._lock, self.db.conn:
             self.db.conn.execute(
                 "UPDATE app_account SET password_hash=?,changed_utc=? WHERE id=1",
                 (hash_password(new), utc_now()))
         self._sessions = {token: self._sessions[token]}  # revoke others
         self.db.log_event("info", "PASSWORD_CHANGED")
+        return None
+
+    def username(self) -> str | None:
+        row = self.db.conn.execute(
+            "SELECT username FROM app_account WHERE id=1").fetchone()
+        return row[0] if row else None
+
+    def change_username(self, token: str, current_password: str,
+                        new_username: str) -> str | None:
+        """Username change is its own operation (owner spec), gated
+        by the current password; sessions keep working under the
+        new name, other sessions are revoked like a password change."""
+        if not self.validate_session(token):
+            return "AUTH_REQUIRED"
+        error = validate_username(new_username)
+        if error:
+            return error
+        row = self.db.conn.execute(
+            "SELECT username,password_hash FROM app_account WHERE id=1"
+        ).fetchone()
+        if not row or not verify_password(row[1], current_password):
+            return "INVALID_CREDENTIALS"
+        name = new_username.strip()
+        if name == row[0]:
+            return "USERNAME_UNCHANGED"
+        with self.db._lock, self.db.conn:
+            self.db.conn.execute(
+                "UPDATE app_account SET username=?,changed_utc=? WHERE id=1",
+                (name, utc_now()))
+        self._sessions = {token: {**self._sessions[token],
+                                  "username": name}}
+        self.db.log_event("info", "USERNAME_CHANGED")
         return None
 
     def reset_account(self, username: str, new_password: str) -> str | None:

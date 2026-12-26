@@ -114,3 +114,34 @@ def system_timezone() -> str:
     if key and is_valid_timezone(key):
         return key
     return "Asia/Riyadh"
+
+
+_QT_TO_STRFTIME = (("yyyy", "%Y"), ("MM", "%m"), ("dd", "%d"),
+                   ("HH", "%H"), ("hh", "%I"), ("mm", "%M"),
+                   ("ss", "%S"), ("AP", "%p"))
+
+
+def format_datetime(value, fmt: str = "yyyy-MM-dd HH:mm:ss",
+                    tz_name: str | None = None) -> str:
+    """Format an ISO/UTC timestamp for display in tz_name using a
+    Qt-style pattern (the settings choices). Unparseable values are
+    returned unchanged — never invent a time."""
+    if not value:
+        return "—"
+    text = str(value)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    if tz_name:
+        try:
+            from zoneinfo import ZoneInfo
+            parsed = parsed.astimezone(ZoneInfo(tz_name))
+        except Exception:
+            pass
+    pattern = fmt or "yyyy-MM-dd HH:mm:ss"
+    for token, replacement in _QT_TO_STRFTIME:
+        pattern = pattern.replace(token, replacement)
+    return parsed.strftime(pattern)

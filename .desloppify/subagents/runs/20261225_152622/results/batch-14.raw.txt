@@ -1,0 +1,104 @@
+{
+  "batch": "incomplete_migration",
+  "batch_index": 14,
+  "assessments": {
+    "incomplete_migration": 83.0
+  },
+  "dimension_notes": {
+    "incomplete_migration": {
+      "evidence": [
+        "No TODO/FIXME/deprecated markers in src; the one schema migration is numbered (MIGRATIONS={1:...}, db.py) with downgrade explicitly refused",
+        "Intentional dual paths are documented and bounded: Argon2id with PBKDF2 fallback per ADR-012 and self-describing hashes (auth.py:17-64), named pipe in production vs loopback TCP dev/test (ipc.py:1-8), LocalBackend dev/trial vs PipeBackend installed (main_window.py:25-52), service vs console fallback (windows_service.py)",
+        "But the GUI-to-IPC migration is incomplete in behavior: MainWindow still branches on hasattr(backend,'core') for backup/restore (main_window.py:758-786), so two data paths must be maintained and tested",
+        "service_main is defined twice in windows_service.py (76 and 87) depending on pywin32 import success, and IpcClient exists only for tests/dev while NamedPipeClient is production, with duplicated logic drifting risk",
+        "from __future__ import annotations heads every module despite requires-python >=3.12 (pyproject.toml), and os.path is used consistently in production while pathlib appears only in scripts/tests — residue, not a half-finished pathlib migration",
+        "simulator.py is documented dev/tests-only yet ships in the production package and is reachable via __main__ 'simulator' command"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "incomplete_migration": {
+      "dimension_character": "Most coexistence is deliberate, documented, and bounded by platform or ADR, which is the opposite of stale shims. The genuinely unfinished migration is the GUI's direct-core backup/restore path alongside the IPC path, plus test-only transport code living beside production transport.",
+      "score_rationale": "Just above the 80 anchor: a developer can tell which path is canonical from docstrings/ADRs, but must still maintain dual backup/restore and dual IPC implementations. Absence of deprecated symbols or stale TODOs keeps it from scoring lower."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "gui_direct_core_dual_path",
+      "summary": "GUI backup/restore still use direct-core path beside IPC path",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "hasattr(backend,'core') branches at main_window.py:758 and 783 call db.backup_to/restore_database directly; PipeBackend path uses data.backup/data.restore with staging, so fixes must be made twice"
+      ],
+      "suggestion": "Give LocalBackend the same staging/backup semantics behind backend.call so MainWindow has one path; delete the hasattr branches.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "dual_backend_paths"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "dev_simulator_in_production_package",
+      "summary": "Dev-only simulator ships in production package and CLI",
+      "related_files": [
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "simulator.py docstring says development/tests only, yet __main__.py:20,38-42 exposes 'simulator' command in the installed entry point and setuptools packages include the module"
+      ],
+      "suggestion": "Exclude simulator from frozen specs or gate the CLI command behind an explicit dev flag, keeping sample_records importable for tests via a test helper.",
+      "confidence": "low",
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "future_annotations_residue",
+      "summary": "Unnecessary __future__ annotations shim in every module",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/db.py",
+        "pyproject.toml"
+      ],
+      "evidence": [
+        "pyproject requires-python >=3.12 where X|Y annotations work natively, yet all 17 production modules carry from __future__ import annotations"
+      ],
+      "suggestion": "Remove the future import repo-wide in one mechanical commit after confirming no runtime annotation introspection depends on string annotations.",
+      "confidence": "low",
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "LocalBackend trial path was never retired from MainWindow after PipeBackend became canonical"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "incomplete_migration": {
+      "add": [
+        {
+          "header": "Documented bounded dual paths",
+          "description": "Argon2/PBKDF2, pipe/loopback, and service/console coexistence each carry an ADR or docstring stating which is canonical and why the other exists.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No deprecated symbols or stale TODOs",
+          "description": "Search finds no TODO/FIXME/deprecated markers in src, so there is no abandoned migration residue confusing extension choices.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

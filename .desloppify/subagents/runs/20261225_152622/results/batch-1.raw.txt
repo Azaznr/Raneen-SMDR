@@ -1,0 +1,162 @@
+{
+  "batch": "cross_module_architecture",
+  "batch_index": 1,
+  "assessments": {
+    "cross_module_architecture": 77.5
+  },
+  "dimension_notes": {
+    "cross_module_architecture": {
+      "evidence": [
+        "Documented chain collector->spool->parser->db->service_core->ipc->ui is real: pipeline.py imports only db/parser/spool, collector imports no package module at top level, ui imports reports/i18n/theme (4 edges ui->core).",
+        "db.py is the hub (5 importers, 522 LOC) partly because utc_now() lives there: auth.py (3 function-level 'from .db import utc_now'), collector.py:217 and pipeline.py import a time helper from the persistence module.",
+        "auth.py reaches through Database internals throughout: self.db.conn.execute(...) and 'with self.db._lock, self.db.conn' at lines 74-168, so there is no repository boundary for the account table.",
+        "backup.restore_database(core,...) mutates the orchestrator's internals: core.collector/pipeline/spool/db/auth.db/config and calls private core._start_collector() twice (backup.py:54-94); service_core.py:201 imports it back function-level, a two-way coupling.",
+        "GUI boundary leaks in local mode: main_window.py:756/783 hasattr(self.backend,'core') then self.backend.core.db.backup_to(path) and restore_database(self.backend.core,...), contradicting the module docstring/ARCHITECTURE.md 'GUI never opens SQLite' (true only for PipeBackend).",
+        "reports.py (core package) imports PySide6.QtGui/QPdfWriter inside export_pdf (138-139), so a non-UI layer depends on Qt; ui/main_window.py also imports ..reports directly, bypassing the IPC op surface for export.",
+        "db.py:370 function-level 'from .parser import normalize_number' makes persistence depend on parser vocabulary; no cycle today (parser imports nothing internal) but direction is upward.",
+        "ipc.py duplicates protocol handling for loopback IpcServer._handle (73-107) and serve_named_pipe (228-282): same INVALID_INPUT/INCOMPATIBLE_VERSION/INTERNAL_ERROR/request_id logic in two transports."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "cross_module_architecture": {
+      "dimension_character": "The spine is genuinely clean and matches ARCHITECTURE.md: a linear ingest pipeline, a service core owning state, and IPC between GUI and service. The leaks are concentrated where convenience won over the boundary: auth and backup reach into other modules' internals, the GUI's local backend bypasses IPC to touch the DB, and reports drags Qt into the core package.",
+      "score_rationale": "Below the 80 'solid but uneven' anchor: the main dependency direction is trustworthy, but a developer changing Database locking, ServiceCore lifecycle, or backup must know about private cross-module reach-throughs in auth.py, backup.py, service_core.py and main_window.py. That blast radius, plus utc_now making db.py a hub, keeps it in the high 70s rather than strong."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "auth_reaches_db_internals",
+      "summary": "AuthService uses db.conn and db._lock directly instead of a Database account API",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py:84,112,119,152,167 'with self.db._lock, self.db.conn' plus raw SQL on app_account; Database exposes no account methods"
+      ],
+      "suggestion": "Add account-row methods to Database (get_account, insert/update_account, record_login_failure) that own lock+transaction, and have AuthService call only those",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "private_reach_through"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "backup_mutates_service_core",
+      "summary": "backup.restore_database rewires ServiceCore internals and calls its private _start_collector",
+      "related_files": [
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "backup.py:56-94 sets core.collector=None, core.db=Database(...), core.auth.db, core.config and calls core._start_collector(core.config) on both success and rollback paths; service_core imports restore_database function-level at :201"
+      ],
+      "suggestion": "Move the swap/restart orchestration into a ServiceCore.restore_from(path) method; keep backup.py to validate_backup + file swap helpers taking explicit paths",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "private_reach_through"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "gui_local_backend_bypasses_ipc",
+      "summary": "MainWindow backup/restore duck-type hasattr(backend,'core') and call core.db/restore_database directly",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "main_window.py:756-758 self.backend.core.db.backup_to(path); :783-785 restore_database(self.backend.core, path); LocalBackend and PipeBackend therefore do not share one contract"
+      ],
+      "suggestion": "Give both backends the same backup_to(path)/restore_from(path) methods (LocalBackend implements them via core ops) and delete the hasattr branches from MainWindow",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "private_reach_through"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "utc_now_in_db_hub",
+      "summary": "utc_now() in db.py forces auth/collector/pipeline to import persistence for a time helper",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/collector.py"
+      ],
+      "evidence": [
+        "db.py:105 defines utc_now; auth.py imports it function-level 3 times, collector.py:217 once, pipeline.py/service_core.py at top level; db.py has 5 importers, the most in the package"
+      ],
+      "suggestion": "Move utc_now to parser.py or a tiny timeutil module (or inline datetime.now(timezone.utc) formatting) so leaf modules stop depending on db.py",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "reports_depends_on_qt",
+      "summary": "Core reports module imports PySide6 for PDF, coupling non-UI layer to Qt",
+      "related_files": [
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "reports.py:138-139 from PySide6.QtCore/QtGui import QPdfWriter etc. inside export_pdf; ui imports ..reports at top level while other data access goes through IPC ops"
+      ],
+      "suggestion": "Move export_pdf into ui/ (it already needs Qt) or behind a service op, leaving reports.py with row_values/export_xlsx/build_report_html only",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "ipc_transport_duplication",
+      "summary": "Loopback and named-pipe transports duplicate the same request/response protocol handling",
+      "related_files": [
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "IpcServer._handle (73-107) and serve_named_pipe (228-282) both implement INVALID_INPUT, INCOMPATIBLE_VERSION, INTERNAL_ERROR and request_id echo; a protocol change must be made twice"
+      ],
+      "suggestion": "Extract one handle_request(core, request)->response function used by both transports; transports keep only framing/IO",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Composition root (ServiceCore) doubles as mutable runtime state shared with backup/UI",
+      "Small utility (utc_now) placed in the largest persistence module"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "cross_module_architecture": {
+      "add": [
+        {
+          "header": "Linear ingest pipeline matches architecture doc",
+          "description": "Collector, spool, parser, db, service_core, ipc and ui form the documented one-way chain, so a new developer can trace a frame end to end by following imports.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Function-level imports are mostly platform guards",
+          "description": "Most deferred imports guard pywin32/Qt/openpyxl or frozen-entry behaviour and are explained in comments; they are not primarily cycle workarounds, except utc_now and backup/restore.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "ServiceCore is the shared mutable hub",
+          "description": "Collector, pipeline, db, auth and config all live as public attributes on ServiceCore and are mutated by backup.py and read by windows_service/main_window, because it doubles as composition root and runtime state.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

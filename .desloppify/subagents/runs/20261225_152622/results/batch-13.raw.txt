@@ -1,0 +1,89 @@
+{
+  "batch": "ai_generated_debt",
+  "batch_index": 13,
+  "assessments": {
+    "ai_generated_debt": 87.5
+  },
+  "dimension_notes": {
+    "ai_generated_debt": {
+      "evidence": [
+        "Comment ratio is low (~0.025 in blind packet; 61 comment lines across ~3.7k LOC) and comments overwhelmingly explain why: durability design in db.py:153-159, ACL rationale in service_core.py:59-62, PyInstaller entry rationale in scripts/ui_entry.py; no entry/exit or object-dump logging, only two CLI prints",
+        "Names are domain-specific (ingest_frame, replay_pending, validate_session, export_xlsx); no handleData/processItem-style generics, though handle/call/_process are necessarily generic at dispatch seams",
+        "Boilerplate duplication is the main residue: recv_exact closures copied 4x and request/token handling 3x in ipc.py, server dispatch duplicated between IpcServer._handle and serve_named_pipe, and login/logout token bookkeeping repeated in LocalBackend",
+        "Formulaic section-divider banners (# -- lifecycle ---) appear in 5 files and inline imports are scattered (auth.py repeats from .db import utc_now 3x; main_window imports os/shutil/uuid/json inside restore)",
+        "Broad except Exception appears 12 times, mostly at genuine boundaries (IPC, collector, pipeline worker) with degraded-state handling rather than pure-expression defensiveness"
+      ],
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "issues_preventing_higher_score": "Duplicated IPC client/server boilerplate (recv_exact x4, token handling x3, dispatch x2), formulaic section banners, and scattered inline imports remain as visible generated-style residue."
+    }
+  },
+  "dimension_judgment": {
+    "ai_generated_debt": {
+      "dimension_character": "The code reads purpose-driven: sparse why-comments, domain names, no debug noise, and defensive checks concentrated at real I/O boundaries. The generated-style residue is duplicated transport boilerplate and formulaic banners, not pervasive ceremony obscuring logic.",
+      "score_rationale": "Between the 90 (strong, minor pockets) and 80 anchors, closer to 90: a developer's attention goes to logic, with IPC duplication as the main wade-through cost. It is not higher because that duplication spans the whole transport layer."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "ai_generated_debt",
+      "identifier": "duplicated_ipc_boilerplate",
+      "summary": "IPC transport boilerplate copied across clients and servers",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "recv_exact defined at ipc.py:74,134,185,254; request construction and auth.login/logout token handling duplicated at ipc.py:130-148 and 172-200 and again in main_window.py:31-37; protocol/error dispatch duplicated at ipc.py:93-101 and 266-274"
+      ],
+      "suggestion": "Extract _make_request/_apply_token_response/_dispatch helpers in ipc.py shared by both clients and both servers; keep transport-specific read/write closures only.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "copy_paste_transport"
+    },
+    {
+      "dimension": "ai_generated_debt",
+      "identifier": "scattered_inline_imports",
+      "summary": "Repeated inline imports where top-level imports would do",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "auth.py imports utc_now inside three methods (83,151,166); main_window.restore imports os/shutil/uuid inline (789-791) and diagnostics imports json inline (816); service_core imports time/socket/datetime inline"
+      ],
+      "suggestion": "Hoist non-circular, non-optional imports to module top (os/shutil/uuid/json/time/socket/datetime); keep only pywin32/Qt/openpyxl lazy imports with their boundary rationale.",
+      "confidence": "low",
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Two transports and two backends were implemented by copying rather than parameterizing"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "ai_generated_debt": {
+      "add": [
+        {
+          "header": "Why-comments, not restating comments",
+          "description": "Comments record durability, ACL, and packaging constraints a reader cannot infer from code, so they earn their place.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No debug-logging noise",
+          "description": "Diagnostics go through log_event/stats last_error with redaction, not print/console dumps in production paths.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

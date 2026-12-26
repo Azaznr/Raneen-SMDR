@@ -1,0 +1,90 @@
+{
+  "batch": "package_organization",
+  "batch_index": 15,
+  "assessments": {
+    "package_organization": 81.5
+  },
+  "dimension_notes": {
+    "package_organization": {
+      "evidence": [
+        "Blind packet structure: src/raneen_smdr/ has 14 files/2619 LOC (avg fan-in 1.5, fan-out 1.2), ui/ has 4 files/1020 LOC, scripts/ has 4 files/46 LOC; coupling is one-way ui -> core with 4 edges and no reciprocal directory edges",
+        "Core directory exceeds the >10-file flat threshold mixing ingestion (collector/pipeline/spool/parser), persistence (db/backup), security (auth), transport (ipc/windows_service), reporting (reports), orchestration (service_core), entry (__main__), and dev-only simulator",
+        "ui/ is cohesive (main_window/i18n/theme) but main_window.py alone is 819 of its 1020 LOC, so placement predicts the folder, not the file to edit",
+        "reports.py lives in core yet imports Qt for PDF and is imported directly by ui/main_window.py, blurring the GUI-never-touches-core-except-IPC boundary; simulator.py is dev/test code inside the production package",
+        "scripts/ launchers are genuinely core-adjacent PyInstaller entries with documented rationale, but checksum.py is a release tool among entry points; root holds 14 markdown reports beside pyproject, and tools/benchmark.py is a lone tool",
+        "Names themselves are unambiguous (collector, spool, pipeline, service_core) and src-layout with a single package suits a 23-file codebase; db.py is the only high fan-in hub"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "package_organization": {
+      "dimension_character": "Directory structure predicts ownership at the top level — core, ui, scripts, packaging, tests — and coupling flows one way. Inside the core package, however, fourteen flat modules mix ingestion, persistence, transport, reporting, and dev tooling, so navigation relies on filenames rather than folders.",
+      "score_rationale": "Just above the 80 anchor: mostly coherent with placement outliers (simulator, reports, checksum) and a flat core past the split threshold. Small size and clear module names prevent the 60-level search-rather-than-navigate experience."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "package_organization",
+      "identifier": "flat_core_directory_overload",
+      "summary": "Flat 14-file core mixes five concerns without subpackages",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "Packet: src/raneen_smdr 14 files/2619 LOC spanning collector/pipeline/spool/parser, db/backup, auth, ipc/windows_service, reports, simulator; ui->core is the only coupling edge (4), so a split has a clean boundary"
+      ],
+      "suggestion": "Staged reorg: (1) move simulator to tests/tools and checksum.py to tools/; (2) create ingest/ (collector,pipeline,spool,parser), store/ (db,backup), transport/ (ipc,windows_service) keeping service_core/auth/reports at package root; (3) update imports with sed/ruff and validate via python -m pytest and python -m compileall src scripts.",
+      "confidence": "medium",
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "flat_core"
+    },
+    {
+      "dimension": "package_organization",
+      "identifier": "reports_placement_blurs_ui_boundary",
+      "summary": "Qt-dependent reports module sits in core, imported by UI",
+      "related_files": [
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "reports.py export_pdf imports PySide6 and main_window imports export_pdf/export_xlsx/build_report_html directly, while all other GUI data access goes through backend.call IPC"
+      ],
+      "suggestion": "Move reports.py under ui/ (its only production importer) in the same staged reorg, updating tools/benchmark and tests imports; validate with pytest tests/test_reports_ui.py.",
+      "confidence": "low",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "flat_core"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Single-package growth outpaced subpackage boundaries; dev and release tools were placed by convenience"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "package_organization": {
+      "add": [
+        {
+          "header": "One-way ui to core coupling",
+          "description": "Packet coupling matrix shows only ui -> core edges, so the GUI/core boundary is structurally respected even where reports blur it.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Self-describing module names",
+          "description": "collector/spool/pipeline/service_core names let a developer predict contents despite flat layout, reducing navigation cost.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

@@ -47,7 +47,50 @@ def validate_backup(path: str) -> tuple[bool, str]:
     return True, "ok"
 
 
-def restore_database(core, path: str) -> tuple[bool, str]:
+def backup_details(path: str) -> dict:
+    """Verify-only inspection for the restore confirmation: never
+    swaps anything. Reports integrity, checksum, schema, record
+    count and date span so the user confirms with facts."""
+    ok, message = validate_backup(path)
+    details = {"ok": ok, "error": None if ok else message,
+               "filename": os.path.basename(path),
+               "size_bytes": os.path.getsize(path)
+               if os.path.isfile(path) else 0,
+               "manifest": None, "legs": None,
+               "oldest_record_utc": None, "newest_record_utc": None}
+    manifest_path = path + ".manifest.json"
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            details["manifest"] = {
+                "created_utc": manifest.get("created_utc"),
+                "schema_version": manifest.get("schema_version"),
+                "sha256": manifest.get("sha256")}
+        except (ValueError, OSError):
+            details["manifest"] = None
+    if ok:
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                details["legs"] = conn.execute(
+                    "SELECT COUNT(*) FROM call_legs").fetchone()[0]
+                row = conn.execute(
+                    "SELECT MIN(start_utc), MAX(start_utc) "
+                    "FROM call_legs").fetchone()
+                details["oldest_record_utc"], \
+                    details["newest_record_utc"] = row
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            details["ok"] = False
+            details["error"] = "NOT_A_DATABASE"
+    return details
+
+
+def restore_database(core, path: str,
+                     pre_restore_dir: str | None = None
+                     ) -> tuple[bool, str]:
     """Stop collector, drain and checkpoint the spool (so replay
     cannot resurrect records the restored DB does not contain),
     snapshot current DB, swap, verify, rollback on failure."""
@@ -69,6 +112,17 @@ def restore_database(core, path: str) -> tuple[bool, str]:
         core.spool.compact_if_drained()
     try:
         core.db.backup_to(rollback_path)
+        if pre_restore_dir:
+            # Retained, clearly named pre-restore backup (owner
+            # spec): the rollback snapshot alone is invisible.
+            from datetime import datetime, timezone
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            os.makedirs(pre_restore_dir, exist_ok=True)
+            retained = os.path.join(
+                pre_restore_dir,
+                f"raneen-smdr-pre-restore-{stamp}.sqlite3")
+            core.db.backup_to(retained)
+            core.last_pre_restore_backup = retained
         core.db.close()
         for suffix in ("-wal", "-shm"):
             if os.path.exists(db_path + suffix):

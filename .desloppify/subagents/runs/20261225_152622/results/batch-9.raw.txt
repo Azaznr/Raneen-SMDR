@@ -1,0 +1,137 @@
+{
+  "batch": "mid_level_elegance",
+  "batch_index": 9,
+  "assessments": {
+    "mid_level_elegance": 67.5
+  },
+  "dimension_notes": {
+    "mid_level_elegance": {
+      "evidence": [
+        "Conceptual seams are clear: GUI->backend.call(op,params)->ServiceCore.handle with central auth gate and string error codes; collector on_frame->pipeline->spool/db; IPC protocol v1 with request_id and 1 MiB cap; config validate-then-swap with rollback",
+        "Translation is not in one place: UI current_filter builds UTC dates ignoring configured display_timezone, ServiceCore._filter re-extracts defaults, db rows flow as dicts into reports.row_values which re-derives extensions from party devices",
+        "Stringly-typed seam already broken: collector state 'connected' is not in MainWindow.refresh_logs allowlist ('connected_state' is), so connect mode badge falls through to 'degraded'",
+        "Config seam accepts anything: {**config,**params} merges unvalidated keys that persist via set_setting; validate_config checks mode/port/IP/timezone only, retention_days is saved but apply_retention is never called, idle_lock_minutes has no UI and is clamped only on apply",
+        "Export seam bypasses streaming: GUI _export_rows pages calls.query at 500/page accumulating all rows in memory (and loops while len<total with no empty-page exit), although db.iter_calls exists for streamed export and is used only by tests",
+        "Idle-lock seam fights itself: MainWindow._check_idle calls config.get every minute, and validate_session refreshes server-side last-activity on every call, so the poll itself keeps the session alive; GUI activity timestamp updates only on show_page/refresh_logs"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "mid_level_elegance": {
+      "dimension_character": "The handoff architecture reads well on paper—one IPC op surface, one auth gate, one ingestion pipeline—but the actual contracts are untyped dicts and bare strings, so mismatches surface as wrong UI state rather than errors. Several settings cross the seam and then do nothing (retention, display timezone in filtering), which makes the seams feel wider than they are honest.",
+      "score_rationale": "Above 60 because orchestration is genuinely compositional and error propagation is predictable, but well below 80 solid: a live state-string mismatch, dead config keys, in-memory export paging and self-defeating idle polling are seam defects a new team member would trip over. Scored conservatively for mixed evidence."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "collector_state_string_mismatch",
+      "summary": "Connect-mode 'connected' state renders as degraded in the GUI badge",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "collector sets stats.state='connected' (_connect_loop) and service_core passes it through _status/health",
+        "main_window.refresh_logs allowlists ('listening','connected_state','reconnecting','degraded','unconfigured','stopped') and maps anything else to 'degraded'; i18n key is connected_state"
+      ],
+      "suggestion": "Define the state vocabulary once (shared constants or a state->i18n-key map in one module) and use it on both sides; add a test enumerating collector states.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "stringly_seams"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "config_seam_accepts_dead_keys",
+      "summary": "Config apply merges/persists unvalidated keys; retention and display timezone have no effect",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "config.apply does {**self.config,**params} and persists the result; validate_config never checks retention_days/idle_lock_minutes/company/language/appearance types or ranges",
+        "retention_days saved from Settings but Database.apply_retention has no caller; display_timezone saved but current_filter builds dates in UTC"
+      ],
+      "suggestion": "Validate/whitelist config keys and types in validate_config, and either wire retention+display-timezone filtering or remove them from Settings until implemented.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "stringly_seams"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "export_paging_bypasses_streaming",
+      "summary": "GUI export accumulates all rows via repeated calls.query paging instead of a streamed export op",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "_export_rows loops page_size=500 while len(rows)<total with no break on empty page, holding every row dict in GUI memory before export_xlsx/export_pdf",
+        "db.iter_calls already streams in batches and export_xlsx accepts an iterator with progress/cancel hooks the GUI never passes"
+      ],
+      "suggestion": "Add a service-side export op (or chunked rows op) feeding iter_calls into export_xlsx; at minimum break on empty page and pass progress/cancel.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "mid_level_elegance",
+      "identifier": "idle_poll_refreshes_session",
+      "summary": "Idle check poll refreshes the server session it is meant to expire",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "_check_idle calls backend config.get every 60s; ServiceCore.handle validates the session and AuthService.validate_session sets session['last']=now on success",
+        "GUI _last_activity updates only in show_page/refresh_logs, so typing in Settings does not count as activity either"
+      ],
+      "suggestion": "Make the idle check local (cache idle minutes at login/settings load) or add a non-refreshing session peek; update activity on real user interaction.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Small direct codebase whose seams grew as untyped dicts/strings rather than named contracts"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": [
+      "Packet facade_modules count ordinary imports in main_window/service_core as re-exports; neither is a re-export facade"
+    ]
+  },
+  "context_updates": {
+    "mid_level_elegance": {
+      "add": [
+        {
+          "header": "Single op surface with central auth gate",
+          "description": "All GUI operations funnel through ServiceCore.handle where health/setup/login are explicit exceptions and everything else requires a session, making authorization review tractable.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Validate-then-swap config with rollback",
+          "description": "_apply_config stops the old collector, starts the new one, and restores previous config/collector on bind failure, so seam failures do not strand the service unconfigured.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Dict and string contracts drift silently",
+          "description": "Because ops, config, rows and states are dicts/strings, mismatches like connected vs connected_state compile and run while producing wrong behavior.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

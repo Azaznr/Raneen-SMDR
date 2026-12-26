@@ -1,0 +1,116 @@
+{
+  "batch": "dependency_health",
+  "batch_index": 7,
+  "assessments": {
+    "dependency_health": 76.5
+  },
+  "dimension_notes": {
+    "dependency_health": {
+      "evidence": [
+        "Only five runtime dependencies, each with a clear single purpose: PySide6-Essentials (GUI/PDF/print), argon2-cffi (password hashing), openpyxl (xlsx), tzdata+pywin32 (Windows-only markers in pyproject.toml)",
+        "No duplicate-purpose libraries: stdlib sqlite3/socket/json/csv/zoneinfo do the rest; service/admin PyInstaller specs exclude PySide6, and openpyxl/PySide6 imports in reports.py are lazy",
+        "Main pins are exact (PySide6-Essentials==6.12.1, argon2-cffi==25.1.0, openpyxl==3.1.5) and requirements.lock also pins transitives shiboken6/argon2-cffi-bindings/cffi/pycparser/et-xmlfile",
+        "But the Windows-only deps that production actually runs on are unpinned everywhere: pyproject 'tzdata; sys_platform==win32'/'pywin32; sys_platform==win32' with no version, absent from requirements.lock, and workflow installs 'pywin32 tzdata' unpinned (docs/build-windows-workflow.yml:45)",
+        "requirements.lock is a hand-maintained list with no hashes; build requires setuptools>=68 unpinned and workflow upgrades pip unpinned, so builds are not reproducible byte-for-byte",
+        "auth.py carries a second password-hashing implementation (PBKDF2 fallback) for when argon2 is absent, yet verify_password returns False for $argon2 hashes in that environment, so the fallback only helps fresh installs"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "dependency_health": {
+      "dimension_character": "Dependency surface is admirably lean and purposeful for an offline Windows desktop product, with stdlib preferred and heavy GUI weight trimmed to Essentials. Health is dragged down by reproducibility: the platform-critical Windows dependencies are precisely the unpinned ones, and the lockfile is manual and hashless.",
+      "score_rationale": "Near but below the 80 solid anchor: selection and deduplication are exemplary, while pinning discipline is inconsistent where it matters most (pywin32/tzdata on the shipped platform). No unused or duplicate dependency was found, which keeps the score from falling further."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "dependency_health",
+      "identifier": "windows_deps_unpinned",
+      "summary": "pywin32 and tzdata are unpinned in pyproject, lockfile and CI install",
+      "related_files": [
+        "pyproject.toml",
+        "requirements.lock",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "pyproject.toml:15-16 declare tzdata/pywin32 with platform markers but no versions",
+        "requirements.lock comment admits they are installed by the workflow with versions only 'recorded in the build log'; workflow line 45 pip-installs them unpinned"
+      ],
+      "suggestion": "Pin tested pywin32/tzdata versions in pyproject and requirements.lock (with win32 markers) and install only from the lock in CI.",
+      "confidence": "high",
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "dependency_health",
+      "identifier": "hand_maintained_hashless_lock",
+      "summary": "requirements.lock is manual, hashless, and duplicated by workflow/pyproject pins",
+      "related_files": [
+        "requirements.lock",
+        "pyproject.toml",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "Lock lists 8 packages without hashes or environment markers; pytest/pyinstaller pins are repeated in pyproject dev extras and workflow line 45",
+        "setuptools>=68 build requirement and 'pip install --upgrade pip' are unpinned"
+      ],
+      "suggestion": "Generate the lock with a tool (pip-tools/uv) including hashes and win32 markers, and have CI consume it as the single source.",
+      "confidence": "medium",
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "dependency_health",
+      "identifier": "argon2_fallback_dual_path",
+      "summary": "Optional argon2 creates a dual hashing path that cannot verify existing hashes when absent",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "pyproject.toml"
+      ],
+      "evidence": [
+        "auth.py:17-24 try/except around argon2 import; hash_password falls back to PBKDF2, but verify_password returns False for $argon2 hashes if HAS_ARGON2 is False",
+        "argon2-cffi is a hard pinned dependency, so the fallback serves only broken/partial installs while adding a second credential format to maintain"
+      ],
+      "suggestion": "Either make argon2 truly required (fail fast at startup) or keep PBKDF2 verify-only for migration; do not mint new PBKDF2 hashes silently.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Small direct codebase whose seams grew as untyped dicts/strings rather than named contracts"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": [
+      "Packet facade_modules count ordinary imports in main_window/service_core as re-exports; neither is a re-export facade"
+    ]
+  },
+  "context_updates": {
+    "dependency_health": {
+      "add": [
+        {
+          "header": "Stdlib-first, five runtime dependencies",
+          "description": "SQLite, sockets, CSV, JSON and zoneinfo come from stdlib; each third-party package maps to one product capability, minimizing supply-chain and installer weight.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Essentials variant and spec excludes",
+          "description": "PySide6-Essentials plus PySide6 excludes in service/admin specs keep the collector service free of GUI weight, matching the process split.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Windows deps are least reproducible",
+          "description": "pywin32/tzdata decide whether the shipped service starts, yet they are the only unpinned runtime dependencies, so Windows builds can drift without a code change.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1275 @@
+{
+  "version": 8,
+  "created": "2026-12-25T15:26:11+00:00",
+  "updated": "2026-12-25T15:33:22+00:00",
+  "queue_order": [
+    "subjective::design_coherence",
+    "subjective::error_consistency",
+    "subjective::logic_clarity",
+    "review::.::holistic::abstraction_fitness::auth_reaches_into_database_internals",
+    "review::.::holistic::abstraction_fitness::backend_abstraction_leak",
+    "review::.::holistic::abstraction_fitness::database_and_mainwindow_concentration",
+    "review::.::holistic::abstraction_fitness::dict_bag_contracts",
+    "review::.::holistic::ai_generated_debt::duplicated_ipc_boilerplate",
+    "review::.::holistic::ai_generated_debt::scattered_inline_imports",
+    "review::.::holistic::api_surface_coherence::backend_call_failure_shape_differs",
+    "review::.::holistic::api_surface_coherence::collector_callback_arity_mismatch",
+    "review::.::holistic::api_surface_coherence::mixed_error_return_contracts",
+    "review::.::holistic::api_surface_coherence::wide_positional_and_dict_bag_apis",
+    "review::.::holistic::authorization_consistency::local_backend_auth_bypass_paths",
+    "review::.::holistic::authorization_consistency::magic_op_and_error_strings",
+    "review::.::holistic::authorization_consistency::pipe_dacl_silent_fallback",
+    "review::.::holistic::contract_coherence::collector_default_on_frame_arity",
+    "review::.::holistic::contract_coherence::collector_docstring_vs_pipeline",
+    "review::.::holistic::contract_coherence::flush_timeout_silent",
+    "review::.::holistic::contract_coherence::framer_max_frame_bypass",
+    "review::.::holistic::contract_coherence::ipc_unvalidated_json_shape",
+    "review::.::holistic::contract_coherence::restore_lineage_claim_unimplemented",
+    "review::.::holistic::convention_outlier::annotation_density_islands",
+    "review::.::holistic::convention_outlier::checksum_script_style_island",
+    "review::.::holistic::convention_outlier::error_return_shape_drift",
+    "review::.::holistic::convention_outlier::recv_exact_reimplemented",
+    "review::.::holistic::convention_outlier::ui_deferred_stdlib_imports",
+    "review::.::holistic::cross_module_architecture::auth_reaches_db_internals",
+    "review::.::holistic::cross_module_architecture::backup_mutates_service_core",
+    "review::.::holistic::cross_module_architecture::gui_local_backend_bypasses_ipc",
+    "review::.::holistic::cross_module_architecture::ipc_transport_duplication",
+    "review::.::holistic::cross_module_architecture::reports_depends_on_qt",
+    "review::.::holistic::cross_module_architecture::utc_now_in_db_hub",
+    "review::.::holistic::dependency_health::argon2_fallback_dual_path",
+    "review::.::holistic::dependency_health::hand_maintained_hashless_lock",
+    "review::.::holistic::dependency_health::windows_deps_unpinned",
+    "review::.::holistic::design_coherence::db_repository_accumulation",
+    "review::.::holistic::design_coherence::main_window_mixed_responsibilities",
+    "review::.::holistic::error_consistency::argon2_fallback_silent",
+    "review::.::holistic::error_consistency::backup_manifest_silent_failure",
+    "review::.::holistic::error_consistency::no_logging_context_discarded",
+    "review::.::holistic::error_consistency::raw_error_codes_shown_to_user",
+    "review::.::holistic::error_consistency::ui_io_unhandled_paths",
+    "review::.::holistic::error_consistency::validate_backup_unclosed_files",
+    "review::.::holistic::high_level_elegance::database_many_responsibilities",
+    "review::.::holistic::high_level_elegance::dev_tools_in_production_package",
+    "review::.::holistic::high_level_elegance::documentation_split_and_adr_gaps",
+    "review::.::holistic::high_level_elegance::main_window_god_class",
+    "review::.::holistic::high_level_elegance::service_core_dispatch_ownership",
+    "review::.::holistic::incomplete_migration::dev_simulator_in_production_package",
+    "review::.::holistic::incomplete_migration::future_annotations_residue",
+    "review::.::holistic::incomplete_migration::gui_direct_core_dual_path",
+    "review::.::holistic::initialization_coupling::checksum_import_side_effect",
+    "review::.::holistic::initialization_coupling::mutable_module_tables_unfrozen",
+    "review::.::holistic::initialization_coupling::pipeline_thread_in_constructor",
+    "review::.::holistic::initialization_coupling::stale_lazy_import_shims",
+    "review::.::holistic::logic_clarity::apply_language_resets_selections",
+    "review::.::holistic::logic_clarity::connected_state_label_mismatch",
+    "review::.::holistic::logic_clarity::dead_advance_checkpoint_path",
+    "review::.::holistic::logic_clarity::export_rows_no_progress_loop",
+    "review::.::holistic::logic_clarity::noop_entry_and_env_lines",
+    "review::.::holistic::logic_clarity::pipeline_sentinel_consumed_mid_batch",
+    "review::.::holistic::low_level_elegance::collector_loop_duplication",
+    "review::.::holistic::low_level_elegance::duplicated_recv_exact_and_token_logic",
+    "review::.::holistic::low_level_elegance::duration_parsing_imprecision",
+    "review::.::holistic::low_level_elegance::mainwindow_state_sprawl",
+    "review::.::holistic::mid_level_elegance::collector_state_string_mismatch",
+    "review::.::holistic::mid_level_elegance::config_seam_accepts_dead_keys",
+    "review::.::holistic::mid_level_elegance::export_paging_bypasses_streaming",
+    "review::.::holistic::mid_level_elegance::idle_poll_refreshes_session",
+    "review::.::holistic::naming_quality::generic_handle_and_call_seams",
+    "review::.::holistic::naming_quality::noun_named_actions",
+    "review::.::holistic::naming_quality::test_prefix_in_production",
+    "review::.::holistic::naming_quality::validate_prefix_three_contracts",
+    "review::.::holistic::package_organization::flat_core_directory_overload",
+    "review::.::holistic::package_organization::reports_placement_blurs_ui_boundary",
+    "review::.::holistic::test_strategy::circular_parser_oracle",
+    "review::.::holistic::test_strategy::failure_path_gaps",
+    "review::.::holistic::test_strategy::sleep_based_synchronization",
+    "review::.::holistic::test_strategy::windows_production_path_untested",
+    "review::.::holistic::type_safety::any_flows_into_typed_fields",
+    "review::.::holistic::type_safety::lastrowid_return_overpromise",
+    "review::.::holistic::type_safety::stringly_typed_categories",
+    "review::.::holistic::type_safety::unannotated_public_boundaries",
+    "review::.::holistic::type_safety::untyped_config_and_ipc_dicts",
+    "subjective::abstraction_fitness",
+    "subjective::api_surface_coherence",
+    "subjective::authorization_consistency",
+    "subjective::contract_coherence",
+    "subjective::convention_outlier",
+    "subjective::cross_module_architecture",
+    "subjective::dependency_health",
+    "subjective::high_level_elegance",
+    "subjective::incomplete_migration",
+    "subjective::initialization_coupling",
+    "subjective::low_level_elegance",
+    "subjective::mid_level_elegance",
+    "subjective::naming_quality",
+    "subjective::package_organization",
+    "subjective::test_strategy",
+    "subjective::type_safety",
+    "triage::strategize",
+    "triage::observe",
+    "triage::reflect",
+    "triage::organize",
+    "triage::enrich",
+    "triage::sense-check",
+    "triage::commit"
+  ],
+  "deferred": [],
+  "skipped": {},
+  "active_cluster": null,
+  "overrides": {
+    "test_coverage::src/raneen_smdr/auth.py::transitive_only": {
+      "issue_id": "test_coverage::src/raneen_smdr/auth.py::transitive_only",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "test_coverage::src/raneen_smdr/ui/theme.py::transitive_only": {
+      "issue_id": "test_coverage::src/raneen_smdr/ui/theme.py::transitive_only",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "test_coverage::src/raneen_smdr/ui/i18n.py::transitive_only": {
+      "issue_id": "test_coverage::src/raneen_smdr/ui/i18n.py::transitive_only",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "test_coverage::src/raneen_smdr/windows_service.py::untested_module": {
+      "issue_id": "test_coverage::src/raneen_smdr/windows_service.py::untested_module",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-25T15:26:11+00:00"
+    },
+    "test_coverage::tools/benchmark.py::untested_module": {
+      "issue_id": "test_coverage::tools/benchmark.py::untested_module",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-25T15:26:11+00:00"
+    },
+    "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::86": {
+      "issue_id": "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::86",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::281": {
+      "issue_id": "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::281",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::67": {
+      "issue_id": "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::67",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::21": {
+      "issue_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::21",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::42": {
+      "issue_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::42",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::102": {
+      "issue_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::102",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::269": {
+      "issue_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::269",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::169": {
+      "issue_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::169",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": "auto/security-B104",
+      "updated_at": "2026-12-25T15:26:11+00:00"
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::523": {
+      "issue_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::523",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": "auto/security-B104",
+      "updated_at": "2026-12-25T15:26:11+00:00"
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::687": {
+      "issue_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::687",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::707": {
+      "issue_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::707",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::289": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::289",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::386": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::386",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::392": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::392",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::405": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::405",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::407": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::407",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::410": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::410",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::442": {
+      "issue_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::442",
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    }
+  },
+  "clusters": {
+    "auto/test_coverage-transitive_only": {
+      "name": "auto/test_coverage-transitive_only",
+      "description": "Fix 3 test coverage issues",
+      "issue_ids": [],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::transitive_only",
+      "action": "review test coverage gaps",
+      "execution_status": "done",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/test_coverage-untested_module": {
+      "name": "auto/test_coverage-untested_module",
+      "description": "Fix 2 test coverage issues",
+      "issue_ids": [
+        "test_coverage::src/raneen_smdr/windows_service.py::untested_module",
+        "test_coverage::tools/benchmark.py::untested_module"
+      ],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::untested_module",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/security-B110": {
+      "name": "auto/security-B110",
+      "description": "Fix 2 security issues",
+      "issue_ids": [],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::B110",
+      "action": "review and fix security issues",
+      "execution_status": "done",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/security-B104": {
+      "name": "auto/security-B104",
+      "description": "Fix 9 security issues",
+      "issue_ids": [
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::169",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::523"
+      ],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::B104",
+      "action": "review and fix security issues",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/security-B608": {
+      "name": "auto/security-B608",
+      "description": "Fix 7 security issues",
+      "issue_ids": [],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::B608",
+      "action": "review and fix security issues",
+      "execution_status": "done",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/initial-review": {
+      "name": "auto/initial-review",
+      "description": "Initial review of 20 unscored subjective dimensions",
+      "issue_ids": [],
+      "created_at": "2026-12-25T15:26:11+00:00",
+      "updated_at": "2026-12-25T15:26:11+00:00",
+      "auto": true,
+      "cluster_key": "subjective::unscored",
+      "action": "desloppify review --prepare --dimensions abstraction_fitness,ai_generated_debt,api_surface_coherence,authorization_consistency,contract_coherence,convention_outlier,cross_module_architecture,dependency_health,design_coherence,error_consistency,high_level_elegance,incomplete_migration,initialization_coupling,logic_clarity,low_level_elegance,mid_level_elegance,naming_quality,package_organization,test_strategy,type_safety",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    }
+  },
+  "superseded": {
+    "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::86": {
+      "original_id": "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::86",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/backup.py",
+      "original_summary": "[B110] Try, Except, Pass detected.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::90"
+      ]
+    },
+    "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::67": {
+      "original_id": "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::67",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/collector.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::85"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::289": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::289",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::386": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::386",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::392": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::392",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::405": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::405",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::407": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::407",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::410": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::410",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::442": {
+      "original_id": "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::442",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/db.py",
+      "original_summary": "[B608] Possible SQL injection vector through string-based query construction.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::288",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::385",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::391",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::404",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::406"
+      ]
+    },
+    "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::281": {
+      "original_id": "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::281",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/ipc.py",
+      "original_summary": "[B110] Try, Except, Pass detected.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::294"
+      ]
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::102": {
+      "original_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::102",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/service_core.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::22",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::43",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::103",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::270"
+      ]
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::21": {
+      "original_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::21",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/service_core.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::22",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::43",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::103",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::270"
+      ]
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::269": {
+      "original_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::269",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/service_core.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::22",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::43",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::103",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::270"
+      ]
+    },
+    "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::42": {
+      "original_id": "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::42",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/service_core.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::22",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::43",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::103",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::270"
+      ]
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::687": {
+      "original_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::687",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/ui/main_window.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::169",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::523",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::694",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::714"
+      ]
+    },
+    "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::707": {
+      "original_id": "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::707",
+      "original_detector": "security",
+      "original_file": "src/raneen_smdr/ui/main_window.py",
+      "original_summary": "[B104] Possible binding to all interfaces.",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": [
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::169",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::523",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::694",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::714"
+      ]
+    },
+    "test_coverage::src/raneen_smdr/auth.py::transitive_only": {
+      "original_id": "test_coverage::src/raneen_smdr/auth.py::transitive_only",
+      "original_detector": "test_coverage",
+      "original_file": "src/raneen_smdr/auth.py",
+      "original_summary": "No direct tests (177 LOC, 1 importers) \u2014 covered only via imports from tested modules",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": []
+    },
+    "test_coverage::src/raneen_smdr/ui/i18n.py::transitive_only": {
+      "original_id": "test_coverage::src/raneen_smdr/ui/i18n.py::transitive_only",
+      "original_detector": "test_coverage",
+      "original_file": "src/raneen_smdr/ui/i18n.py",
+      "original_summary": "No direct tests (119 LOC, 1 importers) \u2014 covered only via imports from tested modules",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": []
+    },
+    "test_coverage::src/raneen_smdr/ui/theme.py::transitive_only": {
+      "original_id": "test_coverage::src/raneen_smdr/ui/theme.py::transitive_only",
+      "original_detector": "test_coverage",
+      "original_file": "src/raneen_smdr/ui/theme.py",
+      "original_summary": "No direct tests (82 LOC, 1 importers) \u2014 covered only via imports from tested modules",
+      "status": "superseded",
+      "superseded_at": "2026-12-25T15:33:22+00:00",
+      "remapped_to": null,
+      "candidates": []
+    }
+  },
+  "promoted_ids": [],
+  "plan_start_scores": {
+    "strict": 75.5,
+    "overall": 76.7,
+    "objective": 88.4,
+    "verified": 88.4
+  },
+  "refresh_state": {
+    "_subjective_migration_pruned": true,
+    "lifecycle_phase": "plan",
+    "subjective_review_completed_at_scan_count": 2,
+    "postflight_scan_completed_at_scan_count": 3
+  },
+  "execution_log": [
+    {
+      "timestamp": "2026-12-25T15:26:11+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:26:11+00:00",
+      "action": "auto_cluster",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:26:11+00:00",
+      "action": "sync_lifecycle_phase",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "phase": "review_initial"
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:26:11+00:00",
+      "action": "seed_start_scores",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:31:38+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:31:38+00:00",
+      "action": "review_import_sync",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "trigger": "review_import",
+        "new_ids": [
+          "review::.::holistic::abstraction_fitness::auth_reaches_into_database_internals",
+          "review::.::holistic::abstraction_fitness::backend_abstraction_leak",
+          "review::.::holistic::abstraction_fitness::database_and_mainwindow_concentration",
+          "review::.::holistic::abstraction_fitness::dict_bag_contracts",
+          "review::.::holistic::ai_generated_debt::duplicated_ipc_boilerplate",
+          "review::.::holistic::ai_generated_debt::scattered_inline_imports",
+          "review::.::holistic::api_surface_coherence::backend_call_failure_shape_differs",
+          "review::.::holistic::api_surface_coherence::collector_callback_arity_mismatch",
+          "review::.::holistic::api_surface_coherence::mixed_error_return_contracts",
+          "review::.::holistic::api_surface_coherence::wide_positional_and_dict_bag_apis",
+          "review::.::holistic::authorization_consistency::local_backend_auth_bypass_paths",
+          "review::.::holistic::authorization_consistency::magic_op_and_error_strings",
+          "review::.::holistic::authorization_consistency::pipe_dacl_silent_fallback",
+          "review::.::holistic::contract_coherence::collector_default_on_frame_arity",
+          "review::.::holistic::contract_coherence::collector_docstring_vs_pipeline",
+          "review::.::holistic::contract_coherence::flush_timeout_silent",
+          "review::.::holistic::contract_coherence::framer_max_frame_bypass",
+          "review::.::holistic::contract_coherence::ipc_unvalidated_json_shape",
+          "review::.::holistic::contract_coherence::restore_lineage_claim_unimplemented",
+          "review::.::holistic::convention_outlier::annotation_density_islands",
+          "review::.::holistic::convention_outlier::checksum_script_style_island",
+          "review::.::holistic::convention_outlier::error_return_shape_drift",
+          "review::.::holistic::convention_outlier::recv_exact_reimplemented",
+          "review::.::holistic::convention_outlier::ui_deferred_stdlib_imports",
+          "review::.::holistic::cross_module_architecture::auth_reaches_db_internals",
+          "review::.::holistic::cross_module_architecture::backup_mutates_service_core",
+          "review::.::holistic::cross_module_architecture::gui_local_backend_bypasses_ipc",
+          "review::.::holistic::cross_module_architecture::ipc_transport_duplication",
+          "review::.::holistic::cross_module_architecture::reports_depends_on_qt",
+          "review::.::holistic::cross_module_architecture::utc_now_in_db_hub",
+          "review::.::holistic::dependency_health::argon2_fallback_dual_path",
+          "review::.::holistic::dependency_health::hand_maintained_hashless_lock",
+          "review::.::holistic::dependency_health::windows_deps_unpinned",
+          "review::.::holistic::design_coherence::db_repository_accumulation",
+          "review::.::holistic::design_coherence::main_window_mixed_responsibilities",
+          "review::.::holistic::error_consistency::argon2_fallback_silent",
+          "review::.::holistic::error_consistency::backup_manifest_silent_failure",
+          "review::.::holistic::error_consistency::no_logging_context_discarded",
+          "review::.::holistic::error_consistency::raw_error_codes_shown_to_user",
+          "review::.::holistic::error_consistency::ui_io_unhandled_paths",
+          "review::.::holistic::error_consistency::validate_backup_unclosed_files",
+          "review::.::holistic::high_level_elegance::database_many_responsibilities",
+          "review::.::holistic::high_level_elegance::dev_tools_in_production_package",
+          "review::.::holistic::high_level_elegance::documentation_split_and_adr_gaps",
+          "review::.::holistic::high_level_elegance::main_window_god_class",
+          "review::.::holistic::high_level_elegance::service_core_dispatch_ownership",
+          "review::.::holistic::incomplete_migration::dev_simulator_in_production_package",
+          "review::.::holistic::incomplete_migration::future_annotations_residue",
+          "review::.::holistic::incomplete_migration::gui_direct_core_dual_path",
+          "review::.::holistic::initialization_coupling::checksum_import_side_effect",
+          "review::.::holistic::initialization_coupling::mutable_module_tables_unfrozen",
+          "review::.::holistic::initialization_coupling::pipeline_thread_in_constructor",
+          "review::.::holistic::initialization_coupling::stale_lazy_import_shims",
+          "review::.::holistic::logic_clarity::apply_language_resets_selections",
+          "review::.::holistic::logic_clarity::connected_state_label_mismatch",
+          "review::.::holistic::logic_clarity::dead_advance_checkpoint_path",
+          "review::.::holistic::logic_clarity::export_rows_no_progress_loop",
+          "review::.::holistic::logic_clarity::noop_entry_and_env_lines",
+          "review::.::holistic::logic_clarity::pipeline_sentinel_consumed_mid_batch",
+          "review::.::holistic::low_level_elegance::collector_loop_duplication",
+          "review::.::holistic::low_level_elegance::duplicated_recv_exact_and_token_logic",
+          "review::.::holistic::low_level_elegance::duration_parsing_imprecision",
+          "review::.::holistic::low_level_elegance::mainwindow_state_sprawl",
+          "review::.::holistic::mid_level_elegance::collector_state_string_mismatch",
+          "review::.::holistic::mid_level_elegance::config_seam_accepts_dead_keys",
+          "review::.::holistic::mid_level_elegance::export_paging_bypasses_streaming",
+          "review::.::holistic::mid_level_elegance::idle_poll_refreshes_session",
+          "review::.::holistic::naming_quality::generic_handle_and_call_seams",
+          "review::.::holistic::naming_quality::noun_named_actions",
+          "review::.::holistic::naming_quality::test_prefix_in_production",
+          "review::.::holistic::naming_quality::validate_prefix_three_contracts",
+          "review::.::holistic::package_organization::flat_core_directory_overload",
+          "review::.::holistic::package_organization::reports_placement_blurs_ui_boundary",
+          "review::.::holistic::test_strategy::circular_parser_oracle",
+          "review::.::holistic::test_strategy::failure_path_gaps",
+          "review::.::holistic::test_strategy::sleep_based_synchronization",
+          "review::.::holistic::test_strategy::windows_production_path_untested",
+          "review::.::holistic::type_safety::any_flows_into_typed_fields",
+          "review::.::holistic::type_safety::lastrowid_return_overpromise",
+          "review::.::holistic::type_safety::stringly_typed_categories",
+          "review::.::holistic::type_safety::unannotated_public_boundaries",
+          "review::.::holistic::type_safety::untyped_config_and_ipc_dicts"
+        ],
+        "added_to_queue": [
+          "review::.::holistic::abstraction_fitness::auth_reaches_into_database_internals",
+          "review::.::holistic::abstraction_fitness::backend_abstraction_leak",
+          "review::.::holistic::abstraction_fitness::database_and_mainwindow_concentration",
+          "review::.::holistic::abstraction_fitness::dict_bag_contracts",
+          "review::.::holistic::ai_generated_debt::duplicated_ipc_boilerplate",
+          "review::.::holistic::ai_generated_debt::scattered_inline_imports",
+          "review::.::holistic::api_surface_coherence::backend_call_failure_shape_differs",
+          "review::.::holistic::api_surface_coherence::collector_callback_arity_mismatch",
+          "review::.::holistic::api_surface_coherence::mixed_error_return_contracts",
+          "review::.::holistic::api_surface_coherence::wide_positional_and_dict_bag_apis",
+          "review::.::holistic::authorization_consistency::local_backend_auth_bypass_paths",
+          "review::.::holistic::authorization_consistency::magic_op_and_error_strings",
+          "review::.::holistic::authorization_consistency::pipe_dacl_silent_fallback",
+          "review::.::holistic::contract_coherence::collector_default_on_frame_arity",
+          "review::.::holistic::contract_coherence::collector_docstring_vs_pipeline",
+          "review::.::holistic::contract_coherence::flush_timeout_silent",
+          "review::.::holistic::contract_coherence::framer_max_frame_bypass",
+          "review::.::holistic::contract_coherence::ipc_unvalidated_json_shape",
+          "review::.::holistic::contract_coherence::restore_lineage_claim_unimplemented",
+          "review::.::holistic::convention_outlier::annotation_density_islands",
+          "review::.::holistic::convention_outlier::checksum_script_style_island",
+          "review::.::holistic::convention_outlier::error_return_shape_drift",
+          "review::.::holistic::convention_outlier::recv_exact_reimplemented",
+          "review::.::holistic::convention_outlier::ui_deferred_stdlib_imports",
+          "review::.::holistic::cross_module_architecture::auth_reaches_db_internals",
+          "review::.::holistic::cross_module_architecture::backup_mutates_service_core",
+          "review::.::holistic::cross_module_architecture::gui_local_backend_bypasses_ipc",
+          "review::.::holistic::cross_module_architecture::ipc_transport_duplication",
+          "review::.::holistic::cross_module_architecture::reports_depends_on_qt",
+          "review::.::holistic::cross_module_architecture::utc_now_in_db_hub",
+          "review::.::holistic::dependency_health::argon2_fallback_dual_path",
+          "review::.::holistic::dependency_health::hand_maintained_hashless_lock",
+          "review::.::holistic::dependency_health::windows_deps_unpinned",
+          "review::.::holistic::design_coherence::db_repository_accumulation",
+          "review::.::holistic::design_coherence::main_window_mixed_responsibilities",
+          "review::.::holistic::error_consistency::argon2_fallback_silent",
+          "review::.::holistic::error_consistency::backup_manifest_silent_failure",
+          "review::.::holistic::error_consistency::no_logging_context_discarded",
+          "review::.::holistic::error_consistency::raw_error_codes_shown_to_user",
+          "review::.::holistic::error_consistency::ui_io_unhandled_paths",
+          "review::.::holistic::error_consistency::validate_backup_unclosed_files",
+          "review::.::holistic::high_level_elegance::database_many_responsibilities",
+          "review::.::holistic::high_level_elegance::dev_tools_in_production_package",
+          "review::.::holistic::high_level_elegance::documentation_split_and_adr_gaps",
+          "review::.::holistic::high_level_elegance::main_window_god_class",
+          "review::.::holistic::high_level_elegance::service_core_dispatch_ownership",
+          "review::.::holistic::incomplete_migration::dev_simulator_in_production_package",
+          "review::.::holistic::incomplete_migration::future_annotations_residue",
+          "review::.::holistic::incomplete_migration::gui_direct_core_dual_path",
+          "review::.::holistic::initialization_coupling::checksum_import_side_effect",
+          "review::.::holistic::initialization_coupling::mutable_module_tables_unfrozen",
+          "review::.::holistic::initialization_coupling::pipeline_thread_in_constructor",
+          "review::.::holistic::initialization_coupling::stale_lazy_import_shims",
+          "review::.::holistic::logic_clarity::apply_language_resets_selections",
+          "review::.::holistic::logic_clarity::connected_state_label_mismatch",
+          "review::.::holistic::logic_clarity::dead_advance_checkpoint_path",
+          "review::.::holistic::logic_clarity::export_rows_no_progress_loop",
+          "review::.::holistic::logic_clarity::noop_entry_and_env_lines",
+          "review::.::holistic::logic_clarity::pipeline_sentinel_consumed_mid_batch",
+          "review::.::holistic::low_level_elegance::collector_loop_duplication",
+          "review::.::holistic::low_level_elegance::duplicated_recv_exact_and_token_logic",
+          "review::.::holistic::low_level_elegance::duration_parsing_imprecision",
+          "review::.::holistic::low_level_elegance::mainwindow_state_sprawl",
+          "review::.::holistic::mid_level_elegance::collector_state_string_mismatch",
+          "review::.::holistic::mid_level_elegance::config_seam_accepts_dead_keys",
+          "review::.::holistic::mid_level_elegance::export_paging_bypasses_streaming",
+          "review::.::holistic::mid_level_elegance::idle_poll_refreshes_session",
+          "review::.::holistic::naming_quality::generic_handle_and_call_seams",
+          "review::.::holistic::naming_quality::noun_named_actions",
+          "review::.::holistic::naming_quality::test_prefix_in_production",
+          "review::.::holistic::naming_quality::validate_prefix_three_contracts",
+          "review::.::holistic::package_organization::flat_core_directory_overload",
+          "review::.::holistic::package_organization::reports_placement_blurs_ui_boundary",
+          "review::.::holistic::test_strategy::circular_parser_oracle",
+          "review::.::holistic::test_strategy::failure_path_gaps",
+          "review::.::holistic::test_strategy::sleep_based_synchronization",
+          "review::.::holistic::test_strategy::windows_production_path_untested",
+          "review::.::holistic::type_safety::any_flows_into_typed_fields",
+          "review::.::holistic::type_safety::lastrowid_return_overpromise",
+          "review::.::holistic::type_safety::stringly_typed_categories",
+          "review::.::holistic::type_safety::unannotated_public_boundaries",
+          "review::.::holistic::type_safety::untyped_config_and_ipc_dicts"
+        ],
+        "workflow_injected_ids": [],
+        "triage_injected": false,
+        "triage_injected_ids": [],
+        "triage_deferred": false,
+        "diff_new": 82,
+        "diff_reopened": 0,
+        "diff_auto_resolved": 20,
+        "stale_pruned_from_queue": [],
+        "covered_subjective_pruned_from_queue": [
+          "subjective::abstraction_fitness",
+          "subjective::ai_generated_debt",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "covered_subjective": [
+          "subjective::abstraction_fitness",
+          "subjective::ai_generated_debt",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "stale_sync_injected": [
+          "subjective::abstraction_fitness",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "stale_sync_pruned": [],
+        "auto_cluster_changes": 0,
+        "import_scores_injected": [],
+        "import_scores_pruned": [],
+        "sync_status": "synced",
+        "sync_message": null
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:32:59+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::cross_module_architecture::utc_now_in_db_hub"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:00+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::convention_outlier::checksum_script_style_island"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:00+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::error_consistency::backup_manifest_silent_failure"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:01+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::error_consistency::validate_backup_unclosed_files"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:01+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::api_surface_coherence::collector_callback_arity_mismatch"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:02+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::authorization_consistency::pipe_dacl_silent_fallback"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:02+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::initialization_coupling::checksum_import_side_effect"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:03+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::initialization_coupling::stale_lazy_import_shims"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:04+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::collector_default_on_frame_arity"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:04+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::collector_docstring_vs_pipeline"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:05+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::restore_lineage_claim_unimplemented"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:05+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::framer_max_frame_bypass"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:06+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::flush_timeout_silent"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:06+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::contract_coherence::ipc_unvalidated_json_shape"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:07+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::logic_clarity::connected_state_label_mismatch"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:08+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::logic_clarity::export_rows_no_progress_loop"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:08+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::logic_clarity::dead_advance_checkpoint_path"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:09+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::logic_clarity::pipeline_sentinel_consumed_mid_batch"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:09+00:00",
+      "action": "done",
+      "issue_ids": [
+        "review::.::holistic::logic_clarity::noop_entry_and_env_lines"
+      ],
+      "cluster_name": null,
+      "actor": "user",
+      "note": "Fixed in quality batch with regression tests (40 passed, 2 libEGL env errors)",
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "cluster_done",
+      "issue_ids": [],
+      "cluster_name": "auto/test_coverage-transitive_only",
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "reason": "cluster members no longer actionable in state"
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "cluster_done",
+      "issue_ids": [],
+      "cluster_name": "auto/security-B110",
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "reason": "cluster members no longer actionable in state"
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "cluster_done",
+      "issue_ids": [],
+      "cluster_name": "auto/security-B608",
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "reason": "cluster members no longer actionable in state"
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "reconcile",
+      "issue_ids": [
+        "security::src/raneen_smdr/backup.py::security::B110::src/raneen_smdr/backup.py::86",
+        "security::src/raneen_smdr/collector.py::security::B104::src/raneen_smdr/collector.py::67",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::289",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::386",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::392",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::405",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::407",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::410",
+        "security::src/raneen_smdr/db.py::security::B608::src/raneen_smdr/db.py::442",
+        "security::src/raneen_smdr/ipc.py::security::B110::src/raneen_smdr/ipc.py::281",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::102",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::21",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::269",
+        "security::src/raneen_smdr/service_core.py::security::B104::src/raneen_smdr/service_core.py::42",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::687",
+        "security::src/raneen_smdr/ui/main_window.py::security::B104::src/raneen_smdr/ui/main_window.py::707",
+        "test_coverage::src/raneen_smdr/auth.py::transitive_only",
+        "test_coverage::src/raneen_smdr/ui/i18n.py::transitive_only",
+        "test_coverage::src/raneen_smdr/ui/theme.py::transitive_only"
+      ],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "superseded_count": 19,
+        "pruned_count": 0,
+        "resurfaced_count": 0,
+        "clusters_completed_count": 3
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "sync_triage",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "injected": true
+      }
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "seed_start_scores",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-25T15:33:22+00:00",
+      "action": "complete_postflight_scan",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "scan_count": 3
+      }
+    }
+  ],
+  "epic_triage_meta": {},
+  "commit_log": [],
+  "uncommitted_issues": [],
+  "commit_tracking_branch": null,
+  "scan_count_at_plan_start": 3,
+  "previous_plan_start_scores": {
+    "strict": 21.0,
+    "overall": 21.0,
+    "objective": 84.0,
+    "verified": 84.0
+  }
+}

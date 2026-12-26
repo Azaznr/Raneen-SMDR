@@ -1,0 +1,142 @@
+{
+  "batch": "high_level_elegance",
+  "batch_index": 2,
+  "assessments": {
+    "high_level_elegance": 78.5
+  },
+  "dimension_notes": {
+    "high_level_elegance": {
+      "evidence": [
+        "Top level maps to domain capabilities: collector/spool/parser/pipeline/db/auth/backup/reports/ipc/service_core, one responsibility each, flat package of 14 modules + ui/ (i18n, theme, main_window).",
+        "README/ARCHITECTURE/AGENTS agree with runtime: two screens, GUI-via-IPC, row=leg, version 0.9.1-rc.2 consistently in README, pyproject (0.9.1rc2) and __init__.VERSION; ADRs record independence/stack/row-is-leg/dedup.",
+        "Size is concentrated: ui/main_window.py 819 LOC (~21% of 3837) holds both backends, 4 pages, i18n application, export/print, backup/restore staging and diagnostics; db.py 522 LOC holds schema+migrations+ingest+query+summary+settings+backup+retention.",
+        "ServiceCore.handle (service_core.py:119-176) is a 17-op dispatch of lambdas mixing auth gating, config, calls, data and diagnostics; ownership of 'what ops exist' is one long method.",
+        "Dev-only pieces ship in the production package: simulator.py (mock PBX) and windows_service console fallback sit beside collector/db, while tools/benchmark.py and scripts/ launchers live outside; docs are split between 12 root *.md reports and docs/ + docs/adr with ADR numbering jumping 004->012.",
+        "Public surface is implicit: no __all__ anywhere, ui/__init__.py empty, package __init__ only constants; callers import deep paths (raneen_smdr.ui.main_window, .db.utc_now)."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "high_level_elegance": {
+      "dimension_character": "Decomposition is domain-aligned and the documents are unusually honest and consistent with the code, so a new engineer can explain why each module exists. Elegance is dragged down by concentration rather than confusion: one 819-line window class, one 522-line Database, and a ServiceCore that is composition root, config owner and 17-op dispatcher at once.",
+      "score_rationale": "Near but below 80: structure and contracts are solid, yet change locality is uneven because UI, persistence and orchestration each have a single oversized owner where unrelated changes collide. That recurring friction, plus dev tools in the shipped package and split documentation, prevents a strong score."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "main_window_god_class",
+      "summary": "MainWindow (819 LOC, 34 methods) owns pages, backends, export, backup staging and diagnostics",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "LocalBackend/PipeBackend (25-53), four page builders (132-402), apply_language/apply_appearance, refresh/export/print (575-681), settings/backup/restore/diagnostics (682-819) in one class; ~21% of codebase LOC"
+      ],
+      "suggestion": "Split by page into ui/logs_page.py and ui/settings_page.py widgets plus ui/backends.py, keeping MainWindow as shell/navigation; do not add a framework",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "oversized_owners"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "database_many_responsibilities",
+      "summary": "Database combines schema/migrations, ingest/correlation, query/summary, settings, events, backup and retention",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "db.py:163 _migrate, 245 ingest_frame/_insert_leg/_correlate, 339-452 _where/query_calls/summary/iter_calls, 454-522 settings/log_event/stats/backup_to/apply_retention in 522 LOC"
+      ],
+      "suggestion": "Extract query/summary/iter_calls into db_queries functions taking the connection/lock, or at minimum group with section markers; keep single-writer ownership in Database",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "oversized_owners"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "service_core_dispatch_ownership",
+      "summary": "ServiceCore is composition root, config lifecycle and 17-op IPC dispatcher in one class",
+      "related_files": [
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "handle() lambda table at 146-172 spans auth/calls/config/collector/data/diagnostics; same class owns _start_collector rollback, _backup/_restore staging and _status/_diagnostics"
+      ],
+      "suggestion": "Keep ServiceCore as owner but move op handlers into small methods grouped by prefix (auth/calls/config/data) registered in one table, so ownership per op group is visible",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "oversized_owners"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "dev_tools_in_production_package",
+      "summary": "Simulator/mock PBX ships inside the production package beside collector and db",
+      "related_files": [
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/__main__.py"
+      ],
+      "evidence": [
+        "simulator.py MockPbxServer/sample_records is 'development and tests only' per its docstring yet is a __main__ command and packaged module; tools/benchmark.py already exists as the outside-package home for such code"
+      ],
+      "suggestion": "Move simulator to tools/ (keeping a thin __main__ shim only if the CLI command must stay) so the shipped package surface is the product",
+      "confidence": "low",
+      "impact_scope": "module",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "documentation_split_and_adr_gaps",
+      "summary": "12 root report .md files plus docs/ and ADR numbering jumping 004 to 012 blur where truth lives",
+      "related_files": [
+        "README.md",
+        "ARCHITECTURE.md"
+      ],
+      "evidence": [
+        "Root holds README/ARCHITECTURE/AGENTS plus CHANGELOG, RELEASE_*, SECURITY/PERFORMANCE/TEST_REPORT, KNOWN_LIMITATIONS, REQUIREMENTS_TRACEABILITY, IMPLEMENTATION_PLAN, AVAYA_LIVE_UAT; docs/adr has ADR-001..004 then ADR-012/013 with no index explaining the gap"
+      ],
+      "suggestion": "Add a one-line index in ARCHITECTURE.md pointing to each root report's purpose and note why ADR-005..011 are absent (other product/reserved), or move reports under docs/",
+      "confidence": "low",
+      "impact_scope": "codebase",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Growth landed in the three natural owners (window, Database, ServiceCore) without a split point",
+      "Release-evidence documents accumulated at repo root alongside product docs"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "high_level_elegance": {
+      "add": [
+        {
+          "header": "Module names map to domain capabilities",
+          "description": "Collector/spool/parser/pipeline/db/auth/backup/reports/ipc each own one recognisable capability, so navigation is by product concept rather than history.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Docs and version claims match runtime",
+          "description": "README, ARCHITECTURE, AGENTS, pyproject and __init__ agree on two screens, IPC boundary, row=leg and 0.9.1-rc.2 pre-release status, making the contracts trustworthy.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Flat package, no premature layering",
+          "description": "14 modules in one package plus ui/ is proportionate for 3.8k LOC; the cost is oversized owners, not missing layers.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

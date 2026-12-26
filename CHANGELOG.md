@@ -1,5 +1,114 @@
 # Changelog
 
+## Unreleased — Settings improvements + dialog theme (owner spec)
+- Account: current username shown read-only; username change and
+  password change are separate operations (both gated by the
+  current password); show/hide toggles, live strength meter with
+  rule checklist, match indicator, inline success/failure banners.
+  Password cannot equal the username or the current password.
+- Connection: Receive vs Connect explained, only the fields for
+  the chosen mode shown, local IP discovery dropdown for the bind
+  address, IP/port validation, service / PBX connection / last
+  received as three separate status rows, Avaya IP Office setup
+  summary, PBX time zone labelled with its relation to record
+  times. Test reports the specific reason (port in use, bind IP
+  not local, permission, refused, timeout, unreachable) and never
+  stops or reconfigures the running collector.
+- General: company name and company logo (PNG/JPG ≤512KB, used in
+  Excel/PDF/print reports), language, appearance, display time
+  zone, date/time format (applied to Call Logs and reports),
+  default page size, auto-refresh toggle + interval.
+- Data: DB size in B/KB/MB/GB, total/oldest/newest records, DB
+  path; retention permanent/30/90/180/365 with its own save,
+  explicit confirmation and an automatic backup before any
+  deletion (a general settings save can no longer change it);
+  manual + scheduled (daily/weekly, newest 7 kept) backups with
+  last-backup date/location; restore verifies integrity,
+  checksum and schema and shows record count/span before
+  confirmation, and keeps a named pre-restore backup.
+- Shared: functional groups, narrower unified fields/buttons,
+  dropdowns for fixed choices, descriptions for technical
+  settings, inline messages, unsaved-changes warning on leaving
+  a settings tab or the page.
+- Dialogs: stylesheet now applies at QApplication level with
+  explicit dialog surface/ink in both modes (black QMessageBox
+  with navy text fixed); error messages state the corrective
+  action. Not pushed.
+
+## Unreleased — Call Logs main page (owner models)
+- Filters: label above every field in two wrapping rows of four,
+  Western-digit dates (yyyy-MM-dd) and numeric fields; nothing
+  truncates at 1366px. KPI cards: chip + label, number below.
+- Service status and PBX connection are separate badges:
+  service Running/Stopped vs PBX Connected/Listening/
+  Not Configured/Connection Failed (AR/EN), in the sidebar and
+  the connection settings line.
+- Empty states render inside the table area and distinguish
+  loading, service unreachable (retry in place, session kept),
+  connection not configured (opens settings), no records in the
+  database, and no search match (reset filters).
+- Pagination fixed: zero records shows "0 سجل" with Previous/Next
+  disabled; a stale page beyond the end re-queries the last page.
+- Double-click record details per owner model: status badge,
+  call ID/direction/caller/extension/start/ring/connected/hold
+  durations (HH:MM:SS)/record state, expandable additional data
+  with the original raw SMDR record, and copy-details.
+  calls.detail now carries raw_record text. Not pushed.
+
+## Unreleased — About accordion, single-source version, license texts
+- About sections are now an accordion (overview/how expanded);
+  connection diagrams for Receive/Connect in the setup section;
+  user guide opens offline inside the app; full license texts
+  (own LICENSE.txt + generated third-party texts) readable and
+  copyable inside the app. Avaya trademark disclaimer (Arabic +
+  English) in About, LICENSE.txt, README, and notices.
+- Version single source: VERSION in src/raneen_smdr/__init__.py;
+  pyproject reads it dynamically, scripts/prepare_build.py
+  regenerates packaging/version_info.txt and licenses and prints
+  the version for CI to pass to Inno Setup (/DAppVersion).
+- scripts/generate_licenses.py auto-generates
+  THIRD_PARTY_NOTICES.txt and the bundled
+  assets/third_party_licenses.json at each build (workflow step
+  in docs/build-windows-workflow.yml); installer ships both.
+  Not pushed.
+
+## Unreleased — proprietary freeware license
+- Owner decision: Raneen SMDR is freeware, NOT open source; all
+  rights retained. New bilingual (Arabic + English) LICENSE.txt:
+  free use including commercial internal use, redistribution of
+  the unmodified official installer only with attribution and no
+  fee, no selling/renting, no modification or reverse engineering
+  except as permitted by law, ownership retained, as-is/no
+  warranty, third-party licenses separate. Referenced in the
+  About licenses section, shown as the Inno Setup license page
+  and shipped in {app}/licenses, and documented in README.
+  Not pushed.
+
+## Unreleased — About tab rebuild
+- Settings → About rebuilt per owner model: header card (logo,
+  "Call Detail Recording & Reporting", version, free badge) and
+  scrollable section cards — program overview, how it works with
+  a flow diagram (Avaya SMDR TCP → collector service → durable
+  spool/parser → SQLite → UI/reports), setup & connection guide
+  summary with a button opening the full bundled guide, how to
+  use, security & data privacy, and licenses & copyright listing
+  every third-party component/version/license from
+  THIRD_PARTY_NOTICES (PySide6/Qt LGPL-3.0 dynamic linking,
+  Astryx MIT inspiration only, Avaya trademark note). Arabic RTL
+  / English LTR, Astryx navy/teal. Not pushed.
+
+## Unreleased — Contact Us support center
+- Settings → Contact Us is now a support center (owner model):
+  official channels (email aziz@oprasolutions.com, WhatsApp
+  +966507746779 via wa.me, GitHub Azaznr/Raneen-SMDR, website
+  new.oprasolutions.com) with Open + Copy buttons, support cards
+  (report a problem / suggest a feature via prefilled mailto with
+  version only, bundled user guide avaya-setup-ar/en.md now shipped
+  in the PyInstaller bundle and installer {app}/docs, redacted
+  diagnostics export), and a local/no-telemetry privacy note.
+  Astryx navy/teal, Arabic RTL / English LTR. Links open only on
+  click; nothing is sent automatically. Not pushed.
+
 ## Unreleased — owner logo & navy/teal identity
 - Owner logo (R + connection waves + bar columns) integrated:
   Midnight Navy #142A40 / Teal #00A89C identity across Astryx
@@ -42,7 +151,7 @@
   KPI chips, filter card, empty-state card, detail-dialog form.
   No functional change. Not pushed (owner instruction).
 
-## 0.9.1-rc.4 — frozen UI exe missing PySide6 fix
+## 0.9.1-rc.5 — frozen UI exe missing PySide6 fix
 - Fixed installed `RaneenSMDR.exe` crashing at startup with
   `ModuleNotFoundError: No module named 'PySide6'` (owner
   screenshot after installing 0.9.1-rc.2). All PySide6 imports

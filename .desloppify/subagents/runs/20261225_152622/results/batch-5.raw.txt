@@ -1,0 +1,124 @@
+{
+  "batch": "naming_quality",
+  "batch_index": 5,
+  "assessments": {
+    "naming_quality": 83.0
+  },
+  "dimension_notes": {
+    "naming_quality": {
+      "evidence": [
+        "Domain names predict behaviour: parse_record, normalize_number, ingest_frame, replay_pending, compact_if_drained, validate_backup, restore_database, test_bind, ensure_source, apply_retention; module names (collector/spool/parser/pipeline) match ARCHITECTURE.md vocabulary.",
+        "validate_* prefix is overloaded with three contracts: validate_password/validate_config -> error str|None, validate_backup -> tuple[bool,str], validate_session -> bool (and it mutates session last-seen, so it is not a pure check).",
+        "Generic verbs at key seams: ServiceCore.handle(op,...) (service_core.py:119), backend/client call(op) x4, MainWindow.export(kind), do_login/do_setup, Translator.t(key); handle/call are the most-trafficked names in the system.",
+        "test_* names in production code: collector.test_bind and MainWindow.test_connection read as pytest tests and can be collected if imported into a test module.",
+        "Noun/verb ambiguity: Database.stats()/summary(), Spool.size()/checkpoint() (getter vs action), MainWindow.backup()/restore()/diagnostics() (actions named as nouns), Framer.leftover() and ParseResult.ok property.",
+        "Abbreviations mostly domain-standard (smdr, ipc, db, cfg, exc) but tr for Translator (main_window self.tr, colliding with Qt's tr() convention), fh, and single-letter t() require local knowledge.",
+        "Honest naming where it matters: suspected_repeat, force_quarantine, include_unresolved_time, already_listening detail and 'listening is not proof of PBX delivery' notes avoid overstating semantics."
+      ],
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "naming_quality": {
+      "dimension_character": "Names are generally precise and domain-fluent; a reader can predict most functions from their names and the module vocabulary is consistent. Friction comes from the busiest seams — handle/call/do_*/t — and from validate_* meaning three different return contracts, plus test_* names in production.",
+      "score_rationale": "Above 80 solid but below 90 strong: only a few names require reading the implementation, but they are central ones (handle, call, validate_session's mutation, validate_backup's tuple). A developer mostly trusts names here, with regular second looks at the IPC and validation seams."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "naming_quality",
+      "identifier": "validate_prefix_three_contracts",
+      "summary": "validate_* returns error-or-None, tuple[bool,str], and bool depending on module",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "validate_password/validate_config -> str|None; validate_backup -> tuple[bool,str]; validate_session -> bool and updates session activity (auth.py:128-136), so the name hides mutation"
+      ],
+      "suggestion": "Rename validate_session to touch_session_if_valid (or check_and_touch_session) and validate_backup to check_backup; keep validate_* for error-or-None only",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "generic_handle_and_call_seams",
+      "summary": "handle()/call()/do_* name the main IPC and UI entry points without saying what they dispatch",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "ServiceCore.handle(op,params,token), IpcClient/NamedPipeClient/LocalBackend/PipeBackend call(op), MainWindow.do_login/do_setup/export(kind), Translator.t(key)"
+      ],
+      "suggestion": "Rename handle->dispatch_op and call->call_op across ipc/backends (one mechanical rename), do_login->submit_login, do_setup->submit_setup; leave t() as the established i18n idiom if preferred",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "test_prefix_in_production",
+      "summary": "test_bind/test_connection in production code read as pytest tests",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "collector.py:221 def test_bind(bind_ip,port); main_window.py:711 def test_connection(self); importing either into a test module risks pytest collection"
+      ],
+      "suggestion": "Rename to check_bind_available and check_connection (op name collector.test can stay for protocol compatibility)",
+      "confidence": "low",
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "naming_quality",
+      "identifier": "noun_named_actions",
+      "summary": "backup()/restore()/diagnostics()/stats()/summary() hide whether they act or report",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/spool.py"
+      ],
+      "evidence": [
+        "MainWindow.backup/restore/diagnostics perform file dialogs and writes; Database.stats/summary and Spool.size/checkpoint are pure getters with the same noun shape"
+      ],
+      "suggestion": "Rename UI actions to backup_to_file/restore_from_file/export_diagnostics; leave db/spool getters as established noun accessors",
+      "confidence": "low",
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "IPC seam names (handle/call) chosen for brevity before they became the central contract",
+      "validate_* adopted per module without a shared return contract"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "naming_quality": {
+      "add": [
+        {
+          "header": "Domain vocabulary is consistent and honest",
+          "description": "Leg, quarantine, suspected_repeat, unresolved_time and spool checkpoint mean the same thing in code, docs and UI, reflecting the row=leg invariant.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Module names predict contents",
+          "description": "collector/spool/parser/pipeline/auth/backup/reports/ipc need no explanation to a developer who knows the product, matching ARCHITECTURE.md.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

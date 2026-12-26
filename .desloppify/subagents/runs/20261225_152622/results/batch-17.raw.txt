@@ -1,0 +1,146 @@
+{
+  "batch": "design_coherence",
+  "batch_index": 17,
+  "assessments": {
+    "design_coherence": 74.0
+  },
+  "dimension_notes": {
+    "design_coherence": {
+      "evidence": [
+        "Layering is coherent at module level: parser (pure) -> spool/pipeline -> db -> service_core -> ipc -> ui, with Collector owning transport only and ServiceCore owning lifecycle/config/auth dispatch.",
+        "ui/main_window.py is 819 lines / ~30 methods: page construction (_settings_page 112 lines, _logs_page 92), apply_language (71), actions, export/print, backup/restore staging and diagnostics all in MainWindow; backup/restore branch on hasattr(backend,'core') instead of a backend operation.",
+        "db.py (522 lines) mixes schema/migrations, ingest/correlation, query/summary, settings, events, backup and retention, though all are single-writer repository concerns behind one lock.",
+        "service_core.handle (58 lines) is a lambda dispatch table plus config/collector/backup/restore/status responsibilities in one coordinator class.",
+        "Repeated structure that should be data/helper-driven: ipc.py defines recv_exact four times (lines 74,134,185,254) and token capture three times; collector receive/connect loops duplicate frame/oversized handling; main_window repeats label-form loops per tab.",
+        "Long-but-coherent functions exist and are not defects per se: parse_record (116 lines, sequential field mapping), theme.stylesheet, i18n STRINGS table.",
+        "Orphaned-flagged simulator.py/windows_service.py/tools/benchmark.py are real entry points via __main__ commands, scripts/service_entry.py and direct tool invocation, not dead code."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "design_coherence": {
+      "dimension_character": "The backend design is genuinely coherent: small single-purpose modules with clear ownership (transport, spool, pipeline, repository, coordinator, IPC). Coherence drops at the edges, where MainWindow accumulates every UI concern and db/service_core accumulate adjacent responsibilities, and a few repeated transport/framing patterns were copy-pasted instead of shared.",
+      "score_rationale": "Above 60 because a new developer can map the system from module names and the pipeline is easy to follow, but below 80 because the largest file mixes construction, actions, export and restore staging, and duplication in ipc/collector shows patterns not yet consolidated. Scored in the mid-70s on mixed evidence."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "design_coherence",
+      "identifier": "main_window_mixed_responsibilities",
+      "summary": "MainWindow mixes construction, actions, export and backup/restore staging",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "819 lines, ~30 methods; _settings_page 112 lines and _logs_page 92 lines build widgets that apply_language (71 lines) then re-labels",
+        "backup()/restore() (lines 750-809) branch on hasattr(self.backend,'core') and implement staging/manifest copying in the window instead of behind the backend interface"
+      ],
+      "suggestion": "Extract page builders or a settings/logs controller only where it removes coupling, and move backup/restore staging behind LocalBackend/PipeBackend operations so MainWindow calls one backend method.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "ui_accumulation",
+      "concern_verdict": "confirmed",
+      "concern_fingerprint": "883de1a85efd5756"
+    },
+    {
+      "dimension": "design_coherence",
+      "identifier": "db_repository_accumulation",
+      "summary": "db.py accumulates schema, ingest, query, settings, backup and retention",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "522 lines spanning _MIGRATION_1 DDL, ingest_frame/_correlate, _where/query_calls/summary/iter_calls, get/set_setting, log_event, backup_to, apply_retention",
+        "Mitigant: all share one connection/lock and single-writer invariant, so this is accumulation, not incoherence"
+      ],
+      "suggestion": "Keep the single Database owner but split query/report reads and backup/retention into modules operating on Database, leaving schema+ingest+settings in db.py.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "repository_accumulation",
+      "concern_verdict": "confirmed",
+      "concern_fingerprint": "c13dcbc30a3d90ae"
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "8214dc90aab19664",
+      "concern_file": "src/raneen_smdr/parser.py",
+      "reasoning": "parse_record is long but single-responsibility sequential field mapping with early returns for bad encoding/empty/too-few/bad-start; nesting-depth signal does not reflect real control-flow depth."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "fcef63ce913c624d",
+      "concern_file": "src/raneen_smdr/reports.py",
+      "reasoning": "reports.py functions are linear builders/exporters; apparent depth comes from f-string HTML/CSS and label dicts, not nested logic."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "5599e4e5c9d24060",
+      "concern_file": "src/raneen_smdr/spool.py",
+      "reasoning": "spool.py is 109 lines with flat append/checkpoint/read/compact methods; no meaningful nesting problem."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "8dfb7686626d9e75",
+      "concern_file": "src/raneen_smdr/simulator.py",
+      "reasoning": "Not dead: reached via __main__ 'simulator' command and used by tools/benchmark.py make_record/sample_records."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "f0ea6f870c5171b2",
+      "concern_file": "src/raneen_smdr/windows_service.py",
+      "reasoning": "Not dead: entry via scripts/service_entry.py and __main__ collector/service commands; pywin32 class is import-guarded by design."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "441b81f054718b21",
+      "concern_file": "tools/benchmark.py",
+      "reasoning": "Standalone measurement tool invoked directly (python tools/benchmark.py); zero importers is expected."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "a57142879e293e79",
+      "concern_file": "scripts/admin_entry.py",
+      "reasoning": "7-line PyInstaller launcher boilerplate is intentional and documented; extracting a shared launcher would add indirection for three tiny entry scripts."
+    },
+    {
+      "concern_verdict": "dismissed",
+      "concern_fingerprint": "dfca52e6d557da6b",
+      "concern_file": "src/raneen_smdr/__main__.py",
+      "reasoning": "Function-level imports in __main__ are deliberate and documented (avoid Qt/pywin32/service imports for unrelated commands and relative-import crashes in frozen exes), not a circular-import workaround."
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "UI grew by accretion in one MainWindow class instead of per-page controllers",
+      "Transport helpers (recv_exact, token capture) were copy-pasted per transport instead of shared"
+    ],
+    "likely_symptoms": [
+      "main_window_mixed_responsibilities",
+      "db_repository_accumulation"
+    ],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "design_coherence": {
+      "add": [
+        {
+          "header": "Clear backend module ownership",
+          "description": "Collector=transport, Pipeline=spool/parse/ingest, Database=single-writer repository, ServiceCore=coordinator, IPC=framing; module names predict contents.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Entry-point scripts stay tiny",
+          "description": "scripts/*_entry.py are minimal documented PyInstaller launchers rather than duplicated application logic.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

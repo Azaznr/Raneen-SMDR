@@ -1,11 +1,15 @@
 ; Raneen SMDR installer (Inno Setup 6). Build on Windows x64 with ISCC.
-; Produces ONE download: RaneenSMDR-Setup-v0.9.1-rc.4-x64.exe containing
+; Produces ONE download: RaneenSMDR-Setup-v<AppVersion>-x64.exe containing
+; AppVersion is passed by CI from VERSION (single source):
+;   ISCC /DAppVersion=<version> packaging\installer.iss
 ; UI + collector service + admin tool. Data lives in ProgramData and is
 ; preserved on upgrade and on uninstall by default (silent uninstall
 ; never deletes data). RC builds are unsigned pre-releases unless the
 ; release runner signs them; unsigned = internal/field trial only.
 #define AppName "Raneen SMDR"
-#define AppVersion "0.9.1-rc.4"
+#ifndef AppVersion
+#define AppVersion "0.0.0-dev"
+#endif
 #define ServiceName "RaneenSMDRCollector"
 #define UsersGroup "RaneenSMDRUsers"
 
@@ -24,6 +28,7 @@ OutputBaseFilename=RaneenSMDR-Setup-v{#AppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile=..\LICENSE.txt
 SetupIconFile=raneen.ico
 UninstallDisplayIcon={app}\ui\RaneenSMDR.exe
 ; SignTool is configured on the release runner; checksum is generated
@@ -40,9 +45,13 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Source: "..\dist\RaneenSMDR\*"; DestDir: "{app}\ui"; Flags: recursesubdirs ignoreversion
 Source: "..\dist\RaneenSMDRCollector\*"; DestDir: "{app}\service"; Flags: recursesubdirs ignoreversion
 Source: "..\dist\RaneenSMDRAdmin\*"; DestDir: "{app}\tools"; Flags: recursesubdirs ignoreversion
+Source: "..\LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\RELEASE_NOTES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\AVAYA_LIVE_UAT.md"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\docs\avaya-setup-ar.md"; DestDir: "{app}\docs"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\docs\avaya-setup-en.md"; DestDir: "{app}\docs"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Dirs]
 ; DB/spool stay restricted to admins + SYSTEM + the service account

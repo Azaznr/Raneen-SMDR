@@ -1,0 +1,162 @@
+{
+  "batch": "error_consistency",
+  "batch_index": 4,
+  "assessments": {
+    "error_consistency": 73.5
+  },
+  "dimension_notes": {
+    "error_consistency": {
+      "evidence": [
+        "Deliberate core strategy exists: SCREAMING error codes returned not raised (auth/service_core/backup), {ok,error} dicts at IPC boundary, INTERNAL_ERROR without stack traces (ipc.py:99-100,272-273), degraded state + last_error in collector/pipeline instead of silent worker death (collector.py:204-206, pipeline.py:93-95).",
+        "No logging anywhere in src/ (grep logging/getLogger: zero hits): broad 'except Exception' in ipc, backup restore, auth verify and parser CSV discard the exception entirely, so INTERNAL_ERROR/RESTORE_FAILED leave no diagnostic trace beyond type name in two places.",
+        "Silent swallowing with user-visible false success: main_window.backup() ignores OSError copying the .manifest.json (770-771) then shows 'saved'; a backup without manifest later restores without checksum/schema checks (validate_backup only checks manifest if present).",
+        "UI error presentation is inconsistent: some paths translate (service_unavailable) while change_password/backup/restore show raw codes via str(result.get('error')) (main_window.py:746-748,765,808) and export shows str(exc) (667-668).",
+        "Unhandled I/O in UI paths: restore() shutil.copyfile staging (797-801) and diagnostics() open/write (817-819) have no try, unlike export() which catches Exception; diagnostics also writes result without checking ok.",
+        "auth.py:22 broad 'except Exception' around argon2 import silently falls back to PBKDF2 (HAS_ARGON2 never surfaced in status/diagnostics), masking a broken shipped dependency as a weaker hash choice; verify_password except Exception -> False hides corrupt-hash vs mismatch.",
+        "Mixed strategies at same layer: spool raises SpoolFull, ipc raises ConnectionError/ValueError(REQUEST_TOO_LARGE) but read_message returns None on truncation, reports raises InterruptedError('export cancelled'), db raises RuntimeError on migration, while neighbours return codes.",
+        "validate_backup leaks file handles: json.load(open(...)) and open(path,'rb').read() at backup.py:19-20 without context managers; spool.checkpoint() returns 0 on OSError/ValueError (69-70) with no signal that checkpoint was corrupt vs absent."
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "error_consistency": {
+      "dimension_character": "Failure modes are thought about — degraded states, rollback, redacted INTERNAL_ERROR, quarantine instead of crash — and error codes form a consistent vocabulary. But context is systematically discarded: no logging, broad catches that erase causes, a silently incomplete backup reported as saved, and raw codes shown to users beside translated messages.",
+      "score_rationale": "Between 70 mixed and 80 solid, closer to mixed: a developer can predict the code vocabulary but not whether a failure will be logged (never), translated, raised, returned, or swallowed. The false-success backup path and invisible argon2 fallback are the kind of unpredictability the 70 anchor describes."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "error_consistency",
+      "identifier": "no_logging_context_discarded",
+      "summary": "No logging in src/; broad excepts discard causes behind INTERNAL_ERROR/rollback",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/pipeline.py"
+      ],
+      "evidence": [
+        "Zero logging/getLogger in src/; ipc.py:99 and :272 except Exception -> INTERNAL_ERROR with no record; backup.py:83-94 restore failure keeps only type(exc).__name__; pipeline/collector keep only type name in last_error"
+      ],
+      "suggestion": "Add stdlib logging to a file under data_dir (service) and log exception type+traceback at ipc/backup/pipeline/collector boundaries while keeping client responses redacted",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "context_discarded"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "backup_manifest_silent_failure",
+      "summary": "Manifest copy failure swallowed, then UI reports backup saved",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "main_window.py:768-772 except OSError: pass around manifest copyfile, then unconditional 'saved' message; backup.validate_backup skips checksum/schema checks when manifest absent (16-26)"
+      ],
+      "suggestion": "Treat manifest copy failure as backup failure: warn with the OSError and do not show 'saved'; or make validate_backup require a manifest for service-created backups",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "context_discarded"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "raw_error_codes_shown_to_user",
+      "summary": "UI alternates translated messages with raw SCREAMING codes and str(exc)",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/ui/i18n.py"
+      ],
+      "evidence": [
+        "str(result.get('error')) at change_password/backup/restore (748,765,808), str(exc) at export (668), vs tr.t('service_unavailable') elsewhere; i18n has no keys for INVALID_CREDENTIALS/PORT_IN_USE etc."
+      ],
+      "suggestion": "Add i18n keys for the error codes the UI can receive and map code->tr.t(code.lower()) with fallback to a generic translated error; never show str(exc)",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "ui_io_unhandled_paths",
+      "summary": "Restore staging and diagnostics write lack the error handling export() has",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "restore():797-801 shutil.copyfile to staging unguarded; diagnostics():811-819 writes file without checking result ok or catching OSError; export():667 catches Exception and warns"
+      ],
+      "suggestion": "Wrap restore staging copy and diagnostics write in try/except OSError with a translated warning, and check result.get('ok') before writing diagnostics",
+      "confidence": "medium",
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "argon2_fallback_silent",
+      "summary": "Broken argon2 install silently downgrades to PBKDF2 with no status signal",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "auth.py:17-23 try import argon2 except Exception: HAS_ARGON2=False; hash_password then uses PBKDF2; _status/_diagnostics never expose HAS_ARGON2 despite ADR-012 fallback being for environments without the wheel"
+      ],
+      "suggestion": "Log/surface has_argon2 in diagnostics and treat import failure in the shipped build as degraded state; narrow except to ImportError",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "context_discarded"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "validate_backup_unclosed_files",
+      "summary": "validate_backup opens manifest and DB file without closing them",
+      "related_files": [
+        "src/raneen_smdr/backup.py"
+      ],
+      "evidence": [
+        "backup.py:19 json.load(open(manifest_path,...)), :20 hashlib.sha256(open(path,'rb').read()) — handles rely on GC, and whole DB is read into memory for hashing"
+      ],
+      "suggestion": "Use with-open and hash in chunks; keep the same BAD_MANIFEST/CHECKSUM_MISMATCH codes",
+      "confidence": "low",
+      "impact_scope": "local",
+      "fix_scope": "single_edit"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Redaction at the IPC boundary was not paired with server-side logging",
+      "UI grew error paths per button without a shared code-to-message mapping"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "error_consistency": {
+      "add": [
+        {
+          "header": "Degraded state instead of silent death",
+          "description": "Collector and pipeline record state/last_error and keep running on ingest failure, because a collector that dies silently loses call records.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "IPC errors are redacted by design",
+          "description": "INTERNAL_ERROR responses never carry stack traces or data across the pipe, a deliberate security boundary — the missing piece is a server-side log, not client detail.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Restore/config apply roll back on failure",
+          "description": "Config apply and database restore both snapshot and roll back, so failure modes are recoverable rather than half-applied.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

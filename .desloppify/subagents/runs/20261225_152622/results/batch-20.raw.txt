@@ -1,0 +1,153 @@
+{
+  "batch": "type_safety",
+  "batch_index": 20,
+  "assessments": {
+    "type_safety": 66.5
+  },
+  "dimension_notes": {
+    "type_safety": {
+      "evidence": [
+        "Core domain types are real: ParsedLeg/ParseResult dataclasses, CallFilter dataclass, CollectorStats dataclass, and most parser/db/auth functions carry precise annotations including str|None returns.",
+        "Boundaries are untyped dicts: config (DEFAULT_CONFIG, validate_config cfg:dict, _apply_config), IPC params/request/response, call rows/summary/status dicts, and MainWindow backend/op/params have no TypedDict/Protocol/dataclass, so key/type drift is runtime-only.",
+        "Public functions missing annotations: AuthService(db), restore_database(core), Collector(on_frame), Pipeline._commit_batch(batch)/_process(...), reports.export_xlsx(rows,progress,cancel), ipc read_message(recv_exact)/serve_named_pipe(core), simulator.make_record most params, Database.get_setting/set_setting/iter_calls (no return type).",
+        "Categorical strings are plain str, not Literal/Enum: Collector mode (assert only), CollectorStats.state, ParsedLeg direction/status/time_quality, CallFilter sort/directions/statuses, lang parameters; reports.row_values raises KeyError for unknown lang while Translator validates.",
+        "Return annotations overpromise where sqlite lastrowid/fetchone can be None: Database.ensure_source/start_session/_insert_leg -> int, integrity_check -> str; validate_config isinstance(port,int) also accepts bool.",
+        "ServiceCore._filter passes IPC Any values straight into CallFilter typed fields; _apply_config does arithmetic on cfg idle_lock_minutes without type validation; read_message annotated dict|None can return list/int from json.loads.",
+        "No type: ignore comments were found, and from __future__ import annotations is used consistently."
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "type_safety": {
+      "dimension_character": "Typing is strong in the pure core (parser dataclasses, CallFilter, annotated db/auth APIs) and weak exactly at the system boundaries (config, IPC, rows, backend) where untyped dicts carry everything. Categorical values are stringly-typed throughout, so the compiler cannot catch the state/key drift that exists between collector, service and UI.",
+      "score_rationale": "Above 60 because a developer gets real type help in parser/db/auth and there are no ignore-comment escapes, but below 80 because config/IPC/UI contracts are invisible to a type checker. Mid-60s, conservatively, since boundary drift is already observable."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "type_safety",
+      "identifier": "untyped_config_and_ipc_dicts",
+      "summary": "Config and IPC payloads are bare dicts with no TypedDict/dataclass",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG/validate_config/_apply_config/_filter all dict; handle(op,params:dict)->dict; LocalBackend/PipeBackend call(op,params) unannotated with no shared Protocol"
+      ],
+      "suggestion": "Introduce a Config TypedDict (or dataclass), request/response TypedDicts, and a Backend Protocol with call(op:str,params:dict|None)->dict.",
+      "confidence": "high",
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "boundary_typing"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "stringly_typed_categories",
+      "summary": "Mode/state/direction/status/lang are plain str instead of Literal/Enum",
+      "related_files": [
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/parser.py",
+        "src/raneen_smdr/reports.py"
+      ],
+      "evidence": [
+        "Collector mode validated by assert; CollectorStats.state, ParsedLeg.direction/status/time_quality are str with values only in comments",
+        "reports.row_values indexes DIRECTION_LABELS[lang] and KeyErrors on unknown lang"
+      ],
+      "suggestion": "Use Literal aliases (Mode, CollectorState, Direction, Status, Lang) at producers and consumers.",
+      "confidence": "high",
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "boundary_typing"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "unannotated_public_boundaries",
+      "summary": "Key public parameters/returns lack annotations",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/pipeline.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "AuthService(db), restore_database(core), Collector(on_frame), Pipeline._process params, export_xlsx rows/progress/cancel, Database.get_setting/set_setting/iter_calls return"
+      ],
+      "suggestion": "Annotate with Database/ServiceCore/Callable/Iterable[dict]/Iterator[dict] as appropriate; use TYPE_CHECKING imports to avoid cycles.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "boundary_typing"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "lastrowid_return_overpromise",
+      "summary": "-> int returns can be None from sqlite lastrowid",
+      "related_files": [
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "ensure_source, start_session, _insert_leg, _correlate return cur.lastrowid typed int/int|None inconsistently; integrity_check fetchone()[0] typed str"
+      ],
+      "suggestion": "Assert/guard lastrowid is not None after insert (raise on failure) so the annotation is honest.",
+      "confidence": "medium",
+      "impact_scope": "module",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "annotation_honesty"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "any_flows_into_typed_fields",
+      "summary": "IPC Any values flow unchecked into typed CallFilter/config arithmetic",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "_filter constructs CallFilter from params.get values without isinstance checks; idle_lock_minutes arithmetic on cfg value; read_message dict|None can return non-dict JSON"
+      ],
+      "suggestion": "Validate/coerce at the IPC boundary (types for filter/config fields, dict check in read_message) before constructing typed objects.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "single_edit",
+      "root_cause_cluster": "boundary_typing"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Typing effort concentrated in pure core; config/IPC/UI boundaries left as dicts",
+      "Categorical domains documented in comments instead of Literal/Enum types"
+    ],
+    "likely_symptoms": [
+      "untyped_config_and_ipc_dicts",
+      "stringly_typed_categories",
+      "unannotated_public_boundaries",
+      "lastrowid_return_overpromise",
+      "any_flows_into_typed_fields"
+    ],
+    "possible_false_positives": []
+  },
+  "context_updates": {
+    "type_safety": {
+      "add": [
+        {
+          "header": "Dataclasses for core domain objects",
+          "description": "ParsedLeg, ParseResult, CallFilter and CollectorStats give the ingest/query core real, checkable shapes.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No type-ignore escapes",
+          "description": "The codebase uses future annotations consistently with zero type: ignore comments, so annotations present are meant to hold.",
+          "settled": true,
+          "positive": true
+        }
+      ]
+    }
+  }
+}

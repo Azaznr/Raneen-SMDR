@@ -171,7 +171,7 @@ def test_service_unavailable_friendly_retry_and_lock(qapp):
     assert "إعادة المحاولة" in window.retry_btn.text()
     assert window.retry_btn.isVisible() or not window.retry_btn.isHidden()
     assert not window.login_btn.isEnabled()
-    assert window.service_badge.text() == "الخدمة: غير متاحة"
+    assert window.service_badge.text() == "الخدمة: متوقفة"  # owner status model: Stopped
     window.show_page("settings")
     assert window.stack.currentWidget() is window.login_page
     # Friendly mapping never leaks raw codes.

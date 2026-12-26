@@ -1,0 +1,138 @@
+{
+  "batch": "test_strategy",
+  "batch_index": 10,
+  "assessments": {
+    "test_strategy": 65.5
+  },
+  "dimension_notes": {
+    "test_strategy": {
+      "evidence": [
+        "31 tests across 4 files, integration-leaning: real sockets, real SQLite in tmp_path, Qt offscreen UI login/logs, IPC roundtrip, connect/receive modes, crash-replay idempotency, backup/restore via IPC ops, config rollback on port conflict",
+        "No snapshot tests and almost no mocking (MockPbxServer is a real socket server); frozen-entry tests simulate PyInstaller's top-level execution and run launchers as subprocesses",
+        "Parser oracle is circular: tests generate records with simulator.make_record, which encodes the same 37-field layout the parser assumes, so a field-position error shared by both would pass; no independent golden SMDR lines",
+        "Timing fragility: 10 fixed time.sleep(0.4-0.8) waits for async ingest instead of pipeline.flush()/polling (flush exists and is used once); configured() grabs a free port then releases it before bind, a classic race",
+        "Production Windows paths are untested by unit tests: NamedPipeClient/serve_named_pipe/_pipe_security_attributes and windows_service carry pragma: no cover; workflow smoke only checks install/service-running/window-handle, not pipe ops",
+        "Notable gaps: spool torn-tail/corrupt/full/compact, collector oversized frame and rejected source, parser DST ambiguous/gap and quoted commas, auth idle expiry/change/reset, IPC oversized/protocol-mismatch, restore failure rollback, export cancel/progress, UI setup/settings/backup/export flows; no coverage config or gate in pyproject/CI"
+      ],
+      "impact_scope": "codebase",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high"
+    }
+  },
+  "dimension_judgment": {
+    "test_strategy": {
+      "dimension_character": "The suite punches above its size on the critical ingestion path—end-to-end socket-to-SQLite, replay, dedup-flagging, auth lockout and frozen-entry regression are all real-behavior tests. It is thin and timing-dependent around the edges, and the exact production transport (Windows named pipe/service) plus several failure paths have no automated evidence.",
+      "score_rationale": "Above the 60 drag anchor because critical paths have genuine integration coverage without snapshot/mock fragility, but below 80 solid given 31 tests for a threaded service+GUI, sleep-based synchronization, a circular parser fixture oracle and untested Windows seams. Mixed evidence scored conservatively."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "test_strategy",
+      "identifier": "sleep_based_synchronization",
+      "summary": "Async ingest tests rely on fixed sleeps and a free-port race instead of flush/polling",
+      "related_files": [
+        "tests/test_core.py",
+        "tests/test_reports_ui.py"
+      ],
+      "evidence": [
+        "10 time.sleep(0.4-0.8) calls after send_records before asserting db stats; only test_pipeline_group_commit_counters calls core.pipeline.flush()",
+        "configured() binds port 0, reads the port, closes, then asks the collector to bind it—another process can take it in between"
+      ],
+      "suggestion": "Wait via pipeline.flush() where reachable or a poll-until deadline helper; bind collectors to port 0 and read back the actual port.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "fragile_async_tests"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "circular_parser_oracle",
+      "summary": "Parser tests use the simulator's own field layout as the expected truth",
+      "related_files": [
+        "tests/test_parser.py",
+        "src/raneen_smdr/simulator.py",
+        "src/raneen_smdr/parser.py"
+      ],
+      "evidence": [
+        "make_record writes fields[0..36] by index and parse_record reads FIELD_NAMES by the same indices; every parser test input comes from make_record",
+        "No literal golden SMDR line from Avaya documentation/fixtures exists in tests, so a shared off-by-one would be invisible"
+      ],
+      "suggestion": "Add a few hand-written literal SMDR records (including quoted name with comma, DST-ambiguous time) with independently derived expectations.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "oracle_gaps"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "windows_production_path_untested",
+      "summary": "Named-pipe IPC and Windows service have pragma-no-cover and only launch smoke coverage",
+      "related_files": [
+        "src/raneen_smdr/ipc.py",
+        "src/raneen_smdr/windows_service.py",
+        "docs/build-windows-workflow.yml"
+      ],
+      "evidence": [
+        "NamedPipeClient, serve_named_pipe, _pipe_security_attributes and the service class are all pragma: no cover; no test exercises a pipe request/response or DACL fallback",
+        "Workflow smoke verifies service Running and UI MainWindowHandle, not health/login/query over the pipe"
+      ],
+      "suggestion": "Add a Windows CI test that starts the service core pipe and runs health/login/query/backup ops through NamedPipeClient.",
+      "confidence": "high",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "failure_path_gaps",
+      "summary": "Spool corruption, oversized frames, restore rollback and auth expiry are untested",
+      "related_files": [
+        "tests/test_core.py",
+        "src/raneen_smdr/spool.py",
+        "src/raneen_smdr/collector.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/auth.py"
+      ],
+      "evidence": [
+        "Tests cover happy replay and bad-backup validation, but not torn spool tail, SpoolFull, compact_if_drained, oversized/truncated connect-mode frames, restore failure after swap, or idle-session expiry",
+        "These are the paths that decide data-loss behavior, yet each is a small deterministic unit test"
+      ],
+      "suggestion": "Add focused tests: torn/corrupt spool tail stops replay cleanly, oversized frame quarantines, forced restore failure rolls back, expired session is rejected.",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Small direct codebase whose seams grew as untyped dicts/strings rather than named contracts"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": [
+      "Packet facade_modules count ordinary imports in main_window/service_core as re-exports; neither is a re-export facade"
+    ]
+  },
+  "context_updates": {
+    "test_strategy": {
+      "add": [
+        {
+          "header": "Real-socket integration over mocking",
+          "description": "Collector, pipeline, spool, DB and IPC are exercised together over loopback with synthetic SMDR, so seam regressions surface without mock maintenance.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Frozen-entry regression simulation",
+          "description": "test_frozen_entry reproduces PyInstaller's top-level execution in-process and via subprocess, guarding the exact crash that shipped in rc.2.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "No coverage measurement or gate",
+          "description": "Neither pyproject nor CI configures coverage, so untested production paths (named pipe, service) stay invisible in routine runs.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

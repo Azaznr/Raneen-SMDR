@@ -419,12 +419,20 @@ class Database:
 
     def call_detail(self, leg_id: int) -> dict | None:
         row = self.conn.execute(
-            "SELECT l.*, r.parse_state, r.received_utc, r.sha256 "
+            "SELECT l.*, r.parse_state, r.received_utc, r.sha256, "
+            "r.payload AS raw_payload "
             "FROM call_legs l JOIN raw_records r ON r.id=l.raw_id "
             "WHERE l.id=?", (leg_id,)).fetchone()
         if not row:
             return None
         detail = dict(row)
+        # Raw SMDR text for the record-details dialog (authenticated
+        # local user only; diagnostics stay redacted). Bytes are not
+        # JSON/IPC friendly, so decode losslessly-enough for display.
+        payload = detail.pop("raw_payload", b"") or b""
+        if isinstance(payload, bytes):
+            payload = payload.decode("utf-8", errors="replace")
+        detail["raw_record"] = str(payload).strip("\r\n")
         detail["numbers"] = [dict(r) for r in self.conn.execute(
             "SELECT role,original,normalized,is_extension FROM leg_numbers "
             "WHERE leg_id=?", (leg_id,))]
@@ -480,6 +488,15 @@ class Database:
                 "suspected_repeat": q("SELECT COUNT(*) FROM raw_records "
                                        "WHERE parse_state='suspected_repeat'"),
                 "last_received_utc": q("SELECT MAX(received_utc) FROM raw_records"),
+                "oldest_record_utc": q(
+                    "SELECT MIN(COALESCE(start_utc, received_utc)) "
+                    "FROM call_legs JOIN raw_records "
+                    "ON raw_records.id=call_legs.raw_id"),
+                "newest_record_utc": q(
+                    "SELECT MAX(COALESCE(start_utc, received_utc)) "
+                    "FROM call_legs JOIN raw_records "
+                    "ON raw_records.id=call_legs.raw_id"),
+                "db_path": self.path,
                 "db_bytes": (os.path.getsize(self.path)
                              if self.path != ":memory:" and os.path.exists(self.path)
                              else 0),

@@ -1,0 +1,1449 @@
+{
+  "command": "scan",
+  "overall_score": 76.7,
+  "objective_score": 88.4,
+  "strict_score": 75.5,
+  "verified_strict_score": 88.4,
+  "prev_overall_score": 75.6,
+  "prev_objective_score": 84.0,
+  "prev_strict_score": 75.6,
+  "prev_verified_strict_score": 84.0,
+  "profile": "full",
+  "noise_budget": 10,
+  "noise_global_budget": 0,
+  "hidden_by_detector": {
+    "review": 72,
+    "smells": 37,
+    "dict_keys": 14,
+    "security": 8
+  },
+  "hidden_total": 131,
+  "diff": {
+    "new": 19,
+    "auto_resolved": 44,
+    "reopened": 0,
+    "total_current": 106,
+    "suspect_detectors": [
+      "review"
+    ],
+    "chronic_reopeners": [],
+    "skipped_other_lang": 0,
+    "resolved_out_of_scope": 0,
+    "ignored": 0,
+    "ignore_patterns": 0,
+    "raw_issues": 107,
+    "suppressed_pct": 0.0
+  },
+  "stats": {
+    "total": 232,
+    "auto_resolved": 24,
+    "deferred": 0,
+    "false_positive": 0,
+    "fixed": 20,
+    "open": 188,
+    "triaged_out": 0,
+    "wontfix": 0,
+    "by_tier": {
+      "1": {
+        "auto_resolved": 0,
+        "deferred": 0,
+        "false_positive": 0,
+        "fixed": 0,
+        "open": 34,
+        "triaged_out": 0,
+        "wontfix": 0
+      },
+      "2": {
+        "auto_resolved": 2,
+        "deferred": 0,
+        "false_positive": 0,
+        "fixed": 0,
+        "open": 73,
+        "triaged_out": 0,
+        "wontfix": 0
+      },
+      "3": {
+        "auto_resolved": 22,
+        "deferred": 0,
+        "false_positive": 0,
+        "fixed": 0,
+        "open": 80,
+        "triaged_out": 0,
+        "wontfix": 0
+      },
+      "4": {
+        "auto_resolved": 0,
+        "deferred": 0,
+        "false_positive": 0,
+        "fixed": 20,
+        "open": 1,
+        "triaged_out": 0,
+        "wontfix": 0
+      }
+    }
+  },
+  "open_scope": {
+    "in_scope": 188,
+    "out_of_scope": 0,
+    "global": 188
+  },
+  "warnings": [],
+  "dimension_scores": {
+    "Code quality": {
+      "score": 83.0,
+      "strict": 82.5,
+      "verified_strict_score": 83.0,
+      "checks": 175,
+      "failing": 75,
+      "tier": 3,
+      "detectors": {
+        "unused": {
+          "potential": 24,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "smells": {
+          "potential": 24,
+          "pass_rate": 0.1875,
+          "failing": 47,
+          "weighted_failures": 19.5
+        },
+        "orphaned": {
+          "potential": 24,
+          "pass_rate": 0.8833333333333333,
+          "failing": 4,
+          "weighted_failures": 2.8
+        },
+        "flat_dirs": {
+          "potential": 6,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "single_use": {
+          "potential": 1,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "facade": {
+          "potential": 24,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "dict_keys": {
+          "potential": 24,
+          "pass_rate": 0.6875,
+          "failing": 24,
+          "weighted_failures": 7.5
+        },
+        "global_mutable_config": {
+          "potential": 24,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "private_imports": {
+          "potential": 24,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        }
+      }
+    },
+    "Security": {
+      "score": 88.3,
+      "strict": 83.9,
+      "verified_strict_score": 88.3,
+      "checks": 54,
+      "failing": 18,
+      "tier": 4,
+      "detectors": {
+        "cycles": {
+          "potential": 24,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "security": {
+          "potential": 30,
+          "pass_rate": 0.7899999999999999,
+          "failing": 18,
+          "weighted_failures": 6.3
+        }
+      }
+    },
+    "File health": {
+      "score": 84.2,
+      "strict": 84.2,
+      "verified_strict_score": 84.2,
+      "checks": 24,
+      "failing": 5,
+      "tier": 3,
+      "detectors": {
+        "structural": {
+          "potential": 24,
+          "pass_rate": 0.8416666666666667,
+          "failing": 5,
+          "weighted_failures": 3.8
+        }
+      }
+    },
+    "Duplication": {
+      "score": 99.6,
+      "strict": 99.6,
+      "verified_strict_score": 99.6,
+      "checks": 156,
+      "failing": 1,
+      "tier": 3,
+      "detectors": {
+        "dupes": {
+          "potential": 154,
+          "pass_rate": 1.0,
+          "failing": 0,
+          "weighted_failures": 0.0
+        },
+        "boilerplate_duplication": {
+          "potential": 2,
+          "pass_rate": 0.65,
+          "failing": 1,
+          "weighted_failures": 0.7
+        }
+      }
+    },
+    "Test health": {
+      "score": 85.4,
+      "strict": 71.9,
+      "verified_strict_score": 85.4,
+      "checks": 248,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "test_coverage": {
+          "potential": 248,
+          "pass_rate": 0.8536129083629684,
+          "failing": 4,
+          "weighted_failures": 36.303998725983824
+        }
+      }
+    },
+    "Abstraction fit": {
+      "score": 73.5,
+      "strict": 73.5,
+      "verified_strict_score": 73.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.735,
+          "failing": 4,
+          "weighted_failures": 2.65,
+          "assessment_score": 73.5,
+          "placeholder": false,
+          "dimension_key": "abstraction_fitness",
+          "configured_weight": 8.0,
+          "components": [
+            "Abstraction Leverage",
+            "Indirection Cost",
+            "Interface Honesty",
+            "Delegation Density",
+            "Definition Directness",
+            "Type Discipline"
+          ],
+          "component_scores": {
+            "Abstraction Leverage": 76.0,
+            "Indirection Cost": 82.0,
+            "Interface Honesty": 66.0,
+            "Delegation Density": 88.0,
+            "Definition Directness": 74.0,
+            "Type Discipline": 56.0
+          }
+        }
+      }
+    },
+    "AI generated debt": {
+      "score": 87.5,
+      "strict": 87.5,
+      "verified_strict_score": 87.5,
+      "checks": 10,
+      "failing": 2,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.875,
+          "failing": 2,
+          "weighted_failures": 1.25,
+          "assessment_score": 87.5,
+          "placeholder": false,
+          "dimension_key": "ai_generated_debt",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "API coherence": {
+      "score": 77.5,
+      "strict": 77.5,
+      "verified_strict_score": 77.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.775,
+          "failing": 4,
+          "weighted_failures": 2.25,
+          "assessment_score": 77.5,
+          "placeholder": false,
+          "dimension_key": "api_surface_coherence",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Auth consistency": {
+      "score": 82.5,
+      "strict": 82.5,
+      "verified_strict_score": 82.5,
+      "checks": 10,
+      "failing": 3,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.825,
+          "failing": 3,
+          "weighted_failures": 1.75,
+          "assessment_score": 82.5,
+          "placeholder": false,
+          "dimension_key": "authorization_consistency",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Contracts": {
+      "score": 70.5,
+      "strict": 70.5,
+      "verified_strict_score": 70.5,
+      "checks": 10,
+      "failing": 6,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.705,
+          "failing": 6,
+          "weighted_failures": 2.95,
+          "assessment_score": 70.5,
+          "placeholder": false,
+          "dimension_key": "contract_coherence",
+          "configured_weight": 12.0,
+          "components": []
+        }
+      }
+    },
+    "Convention drift": {
+      "score": 81.0,
+      "strict": 81.0,
+      "verified_strict_score": 81.0,
+      "checks": 10,
+      "failing": 5,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.81,
+          "failing": 5,
+          "weighted_failures": 1.9,
+          "assessment_score": 81.0,
+          "placeholder": false,
+          "dimension_key": "convention_outlier",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Cross-module arch": {
+      "score": 77.5,
+      "strict": 77.5,
+      "verified_strict_score": 77.5,
+      "checks": 10,
+      "failing": 6,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.775,
+          "failing": 6,
+          "weighted_failures": 2.25,
+          "assessment_score": 77.5,
+          "placeholder": false,
+          "dimension_key": "cross_module_architecture",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Dep health": {
+      "score": 76.5,
+      "strict": 76.5,
+      "verified_strict_score": 76.5,
+      "checks": 10,
+      "failing": 3,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.765,
+          "failing": 3,
+          "weighted_failures": 2.35,
+          "assessment_score": 76.5,
+          "placeholder": false,
+          "dimension_key": "dependency_health",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Design coherence": {
+      "score": 74.0,
+      "strict": 74.0,
+      "verified_strict_score": 74.0,
+      "checks": 10,
+      "failing": 2,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.74,
+          "failing": 2,
+          "weighted_failures": 2.6,
+          "assessment_score": 74.0,
+          "placeholder": false,
+          "dimension_key": "design_coherence",
+          "configured_weight": 10.0,
+          "components": []
+        }
+      }
+    },
+    "Error consistency": {
+      "score": 73.5,
+      "strict": 73.5,
+      "verified_strict_score": 73.5,
+      "checks": 10,
+      "failing": 6,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.735,
+          "failing": 6,
+          "weighted_failures": 2.65,
+          "assessment_score": 73.5,
+          "placeholder": false,
+          "dimension_key": "error_consistency",
+          "configured_weight": 3.0,
+          "components": []
+        }
+      }
+    },
+    "High elegance": {
+      "score": 78.5,
+      "strict": 78.5,
+      "verified_strict_score": 78.5,
+      "checks": 10,
+      "failing": 5,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.785,
+          "failing": 5,
+          "weighted_failures": 2.15,
+          "assessment_score": 78.5,
+          "placeholder": false,
+          "dimension_key": "high_level_elegance",
+          "configured_weight": 22.0,
+          "components": []
+        }
+      }
+    },
+    "Stale migration": {
+      "score": 83.0,
+      "strict": 83.0,
+      "verified_strict_score": 83.0,
+      "checks": 10,
+      "failing": 3,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.83,
+          "failing": 3,
+          "weighted_failures": 1.7,
+          "assessment_score": 83.0,
+          "placeholder": false,
+          "dimension_key": "incomplete_migration",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Init coupling": {
+      "score": 77.5,
+      "strict": 77.5,
+      "verified_strict_score": 77.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.775,
+          "failing": 4,
+          "weighted_failures": 2.25,
+          "assessment_score": 77.5,
+          "placeholder": false,
+          "dimension_key": "initialization_coupling",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Logic clarity": {
+      "score": 71.5,
+      "strict": 71.5,
+      "verified_strict_score": 71.5,
+      "checks": 10,
+      "failing": 6,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.715,
+          "failing": 6,
+          "weighted_failures": 2.85,
+          "assessment_score": 71.5,
+          "placeholder": false,
+          "dimension_key": "logic_clarity",
+          "configured_weight": 6.0,
+          "components": []
+        }
+      }
+    },
+    "Low elegance": {
+      "score": 70.5,
+      "strict": 70.5,
+      "verified_strict_score": 70.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.705,
+          "failing": 4,
+          "weighted_failures": 2.95,
+          "assessment_score": 70.5,
+          "placeholder": false,
+          "dimension_key": "low_level_elegance",
+          "configured_weight": 12.0,
+          "components": []
+        }
+      }
+    },
+    "Mid elegance": {
+      "score": 67.5,
+      "strict": 67.5,
+      "verified_strict_score": 67.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.675,
+          "failing": 4,
+          "weighted_failures": 3.25,
+          "assessment_score": 67.5,
+          "placeholder": false,
+          "dimension_key": "mid_level_elegance",
+          "configured_weight": 22.0,
+          "components": []
+        }
+      }
+    },
+    "Naming quality": {
+      "score": 83.0,
+      "strict": 83.0,
+      "verified_strict_score": 83.0,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.83,
+          "failing": 4,
+          "weighted_failures": 1.7,
+          "assessment_score": 83.0,
+          "placeholder": false,
+          "dimension_key": "naming_quality",
+          "configured_weight": 2.0,
+          "components": []
+        }
+      }
+    },
+    "Structure nav": {
+      "score": 81.5,
+      "strict": 81.5,
+      "verified_strict_score": 81.5,
+      "checks": 10,
+      "failing": 2,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.815,
+          "failing": 2,
+          "weighted_failures": 1.85,
+          "assessment_score": 81.5,
+          "placeholder": false,
+          "dimension_key": "package_organization",
+          "configured_weight": 5.0,
+          "components": []
+        }
+      }
+    },
+    "Test strategy": {
+      "score": 65.5,
+      "strict": 65.5,
+      "verified_strict_score": 65.5,
+      "checks": 10,
+      "failing": 4,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.655,
+          "failing": 4,
+          "weighted_failures": 3.45,
+          "assessment_score": 65.5,
+          "placeholder": false,
+          "dimension_key": "test_strategy",
+          "configured_weight": 1.0,
+          "components": []
+        }
+      }
+    },
+    "Type safety": {
+      "score": 66.5,
+      "strict": 66.5,
+      "verified_strict_score": 66.5,
+      "checks": 10,
+      "failing": 5,
+      "tier": 4,
+      "detectors": {
+        "subjective_assessment": {
+          "potential": 10,
+          "pass_rate": 0.665,
+          "failing": 5,
+          "weighted_failures": 3.35,
+          "assessment_score": 66.5,
+          "placeholder": false,
+          "dimension_key": "type_safety",
+          "configured_weight": 12.0,
+          "components": []
+        }
+      }
+    }
+  },
+  "score_breakdown": {
+    "overall_score": 76.7,
+    "mechanical_fraction": 0.25,
+    "subjective_fraction": 0.75,
+    "mechanical_avg": 88.3924170616114,
+    "subjective_avg": 72.85772357723577,
+    "entries": [
+      {
+        "name": "Code quality",
+        "pool": "mechanical",
+        "score": 83.0,
+        "checks": 175.0,
+        "sample_factor": 0.875,
+        "configured_weight": 1.0,
+        "effective_weight": 0.875,
+        "pool_share": 0.2764612954186414,
+        "overall_per_point": 0.06911532385466035,
+        "overall_contribution": 5.736571879936809,
+        "overall_drag": 1.174960505529226
+      },
+      {
+        "name": "Security",
+        "pool": "mechanical",
+        "score": 88.3,
+        "checks": 54.0,
+        "sample_factor": 0.27,
+        "configured_weight": 1.0,
+        "effective_weight": 0.27,
+        "pool_share": 0.08530805687203792,
+        "overall_per_point": 0.02132701421800948,
+        "overall_contribution": 1.883175355450237,
+        "overall_drag": 0.24952606635071098
+      },
+      {
+        "name": "File health",
+        "pool": "mechanical",
+        "score": 84.2,
+        "checks": 24.0,
+        "sample_factor": 0.12,
+        "configured_weight": 2.0,
+        "effective_weight": 0.24,
+        "pool_share": 0.07582938388625592,
+        "overall_per_point": 0.01895734597156398,
+        "overall_contribution": 1.596208530805687,
+        "overall_drag": 0.29952606635071083
+      },
+      {
+        "name": "Duplication",
+        "pool": "mechanical",
+        "score": 99.6,
+        "checks": 156.0,
+        "sample_factor": 0.78,
+        "configured_weight": 1.0,
+        "effective_weight": 0.78,
+        "pool_share": 0.24644549763033177,
+        "overall_per_point": 0.06161137440758294,
+        "overall_contribution": 6.136492890995261,
+        "overall_drag": 0.024644549763033527
+      },
+      {
+        "name": "Test health",
+        "pool": "mechanical",
+        "score": 85.4,
+        "checks": 248.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.315955766192733,
+        "overall_per_point": 0.07898894154818326,
+        "overall_contribution": 6.74565560821485,
+        "overall_drag": 1.1532385466034751
+      },
+      {
+        "name": "Abstraction fit",
+        "pool": "subjective",
+        "score": 73.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 8.0,
+        "effective_weight": 8.0,
+        "pool_share": 0.06504065040650407,
+        "overall_per_point": 0.04878048780487805,
+        "overall_contribution": 3.5853658536585367,
+        "overall_drag": 1.2926829268292683
+      },
+      {
+        "name": "AI generated debt",
+        "pool": "subjective",
+        "score": 87.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.5335365853658537,
+        "overall_drag": 0.07621951219512195
+      },
+      {
+        "name": "API coherence",
+        "pool": "subjective",
+        "score": 77.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.47256097560975613,
+        "overall_drag": 0.13719512195121952
+      },
+      {
+        "name": "Auth consistency",
+        "pool": "subjective",
+        "score": 82.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.5030487804878049,
+        "overall_drag": 0.10670731707317073
+      },
+      {
+        "name": "Contracts",
+        "pool": "subjective",
+        "score": 70.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 12.0,
+        "effective_weight": 12.0,
+        "pool_share": 0.0975609756097561,
+        "overall_per_point": 0.07317073170731708,
+        "overall_contribution": 5.158536585365854,
+        "overall_drag": 2.158536585365854
+      },
+      {
+        "name": "Convention drift",
+        "pool": "subjective",
+        "score": 81.0,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.49390243902439024,
+        "overall_drag": 0.11585365853658537
+      },
+      {
+        "name": "Cross-module arch",
+        "pool": "subjective",
+        "score": 77.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.47256097560975613,
+        "overall_drag": 0.13719512195121952
+      },
+      {
+        "name": "Dep health",
+        "pool": "subjective",
+        "score": 76.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.46646341463414637,
+        "overall_drag": 0.14329268292682928
+      },
+      {
+        "name": "Design coherence",
+        "pool": "subjective",
+        "score": 74.0,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 10.0,
+        "effective_weight": 10.0,
+        "pool_share": 0.08130081300813008,
+        "overall_per_point": 0.06097560975609756,
+        "overall_contribution": 4.512195121951219,
+        "overall_drag": 1.5853658536585367
+      },
+      {
+        "name": "Error consistency",
+        "pool": "subjective",
+        "score": 73.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 3.0,
+        "effective_weight": 3.0,
+        "pool_share": 0.024390243902439025,
+        "overall_per_point": 0.01829268292682927,
+        "overall_contribution": 1.3445121951219514,
+        "overall_drag": 0.48475609756097565
+      },
+      {
+        "name": "High elegance",
+        "pool": "subjective",
+        "score": 78.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 22.0,
+        "effective_weight": 22.0,
+        "pool_share": 0.17886178861788618,
+        "overall_per_point": 0.13414634146341464,
+        "overall_contribution": 10.53048780487805,
+        "overall_drag": 2.8841463414634148
+      },
+      {
+        "name": "Stale migration",
+        "pool": "subjective",
+        "score": 83.0,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.5060975609756098,
+        "overall_drag": 0.10365853658536586
+      },
+      {
+        "name": "Init coupling",
+        "pool": "subjective",
+        "score": 77.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.47256097560975613,
+        "overall_drag": 0.13719512195121952
+      },
+      {
+        "name": "Logic clarity",
+        "pool": "subjective",
+        "score": 71.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 6.0,
+        "effective_weight": 6.0,
+        "pool_share": 0.04878048780487805,
+        "overall_per_point": 0.03658536585365854,
+        "overall_contribution": 2.6158536585365857,
+        "overall_drag": 1.0426829268292683
+      },
+      {
+        "name": "Low elegance",
+        "pool": "subjective",
+        "score": 70.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 12.0,
+        "effective_weight": 12.0,
+        "pool_share": 0.0975609756097561,
+        "overall_per_point": 0.07317073170731708,
+        "overall_contribution": 5.158536585365854,
+        "overall_drag": 2.158536585365854
+      },
+      {
+        "name": "Mid elegance",
+        "pool": "subjective",
+        "score": 67.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 22.0,
+        "effective_weight": 22.0,
+        "pool_share": 0.17886178861788618,
+        "overall_per_point": 0.13414634146341464,
+        "overall_contribution": 9.054878048780488,
+        "overall_drag": 4.359756097560976
+      },
+      {
+        "name": "Naming quality",
+        "pool": "subjective",
+        "score": 83.0,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 2.0,
+        "effective_weight": 2.0,
+        "pool_share": 0.016260162601626018,
+        "overall_per_point": 0.012195121951219513,
+        "overall_contribution": 1.0121951219512195,
+        "overall_drag": 0.20731707317073172
+      },
+      {
+        "name": "Structure nav",
+        "pool": "subjective",
+        "score": 81.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 5.0,
+        "effective_weight": 5.0,
+        "pool_share": 0.04065040650406504,
+        "overall_per_point": 0.03048780487804878,
+        "overall_contribution": 2.4847560975609757,
+        "overall_drag": 0.5640243902439024
+      },
+      {
+        "name": "Test strategy",
+        "pool": "subjective",
+        "score": 65.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 1.0,
+        "effective_weight": 1.0,
+        "pool_share": 0.008130081300813009,
+        "overall_per_point": 0.006097560975609756,
+        "overall_contribution": 0.39939024390243905,
+        "overall_drag": 0.2103658536585366
+      },
+      {
+        "name": "Type safety",
+        "pool": "subjective",
+        "score": 66.5,
+        "checks": 0.0,
+        "sample_factor": 1.0,
+        "configured_weight": 12.0,
+        "effective_weight": 12.0,
+        "pool_share": 0.0975609756097561,
+        "overall_per_point": 0.07317073170731708,
+        "overall_contribution": 4.865853658536586,
+        "overall_drag": 2.4512195121951224
+      }
+    ]
+  },
+  "subjective_integrity": {
+    "status": "disabled",
+    "target_score": 85.0,
+    "matched_count": 0,
+    "matched_dimensions": [],
+    "reset_dimensions": []
+  },
+  "score_confidence": {
+    "status": "full",
+    "confidence": 1.0,
+    "detectors": [],
+    "dimensions": []
+  },
+  "potentials": {
+    "python": {
+      "unused": 24,
+      "structural": 24,
+      "flat_dirs": 6,
+      "props": 0,
+      "responsibility_cohesion": 0,
+      "single_use": 1,
+      "cycles": 24,
+      "orphaned": 24,
+      "facade": 24,
+      "coupling": 0,
+      "uncalled_functions": 0,
+      "test_coverage": 248,
+      "signature": 1,
+      "smells": 24,
+      "global_mutable_config": 24,
+      "security": 30,
+      "private_imports": 24,
+      "dict_keys": 24,
+      "unused_enums": 24,
+      "subjective_review": 20,
+      "boilerplate_duplication": 2,
+      "dupes": 154,
+      "stale_wontfix": 0
+    }
+  },
+  "scan_coverage": {
+    "python": {
+      "status": "full",
+      "confidence": 1.0,
+      "detectors": {
+        "security": {
+          "detector": "security",
+          "status": "full",
+          "confidence": 1.0,
+          "summary": "Security coverage complete for enabled detectors.",
+          "impact": "",
+          "remediation": "",
+          "tool": "",
+          "reason": ""
+        }
+      },
+      "warnings": [],
+      "updated_at": "2026-12-25T15:33:22+00:00"
+    }
+  },
+  "zone_distribution": {
+    "script": 5,
+    "production": 19,
+    "test": 6
+  },
+  "narrative": {
+    "phase": "early_momentum",
+    "headline": "\u26a0 18 security issues \u2014 review before other cleanup. Score 75.5/100 with 188 issues open. Keep the momentum going. (82 review work items \u2014 run `desloppify show review --status open`)",
+    "dimensions": {
+      "lowest_dimensions": [
+        {
+          "name": "Test strategy",
+          "strict": 65.5,
+          "failing": 4,
+          "impact": 0.0,
+          "subjective": true,
+          "impact_description": "re-review to improve"
+        },
+        {
+          "name": "Type safety",
+          "strict": 66.5,
+          "failing": 5,
+          "impact": 0.0,
+          "subjective": true,
+          "impact_description": "re-review to improve"
+        },
+        {
+          "name": "Mid elegance",
+          "strict": 67.5,
+          "failing": 4,
+          "impact": 0.0,
+          "subjective": true,
+          "impact_description": "re-review to improve"
+        }
+      ],
+      "biggest_gap_dimensions": [
+        {
+          "name": "Test health",
+          "lenient": 85.4,
+          "strict": 71.9,
+          "gap": 13.5,
+          "wontfix_count": 0
+        },
+        {
+          "name": "Security",
+          "lenient": 88.3,
+          "strict": 83.9,
+          "gap": 4.4,
+          "wontfix_count": 0
+        }
+      ],
+      "stagnant_dimensions": [
+        {
+          "name": "Code quality",
+          "strict": 82.5,
+          "stuck_scans": 3
+        },
+        {
+          "name": "Duplication",
+          "strict": 99.6,
+          "stuck_scans": 3
+        }
+      ]
+    },
+    "actions": [
+      {
+        "type": "reorganize",
+        "detector": "orphaned",
+        "count": 4,
+        "description": "4 orphaned issues \u2014 delete dead files or relocate with `desloppify move`",
+        "command": "desloppify show orphaned --status open",
+        "impact": 0.0,
+        "dimension": "Code quality",
+        "priority": 1,
+        "lane": "restructure"
+      },
+      {
+        "type": "refactor",
+        "detector": "structural",
+        "count": 7,
+        "description": "7 structural work items \u2014 review large files \u2014 split only when responsibilities are clearly separable",
+        "command": "desloppify show structural --status open",
+        "impact": 0.0,
+        "dimension": "File health",
+        "priority": 2,
+        "lane": "refactor_0"
+      },
+      {
+        "type": "refactor",
+        "detector": "dict_keys",
+        "count": 24,
+        "description": "24 dict_keys work items \u2014 fix dict key mismatches \u2014 dead writes are likely dead code, schema drift suggests a typo or missed rename",
+        "command": "desloppify show dict_keys --status open",
+        "impact": 0.0,
+        "dimension": "Code quality",
+        "priority": 3,
+        "lane": "refactor_0"
+      },
+      {
+        "type": "refactor",
+        "detector": "test_coverage",
+        "count": 4,
+        "description": "4 test_coverage issues in 2 cluster(s) \u2014 run `desloppify next`",
+        "command": "desloppify next",
+        "impact": 0.0,
+        "dimension": "Test health",
+        "priority": 4,
+        "clusters": [
+          "auto/test_coverage-transitive_only",
+          "auto/test_coverage-untested_module"
+        ],
+        "cluster_count": 2,
+        "lane": "test_coverage"
+      },
+      {
+        "type": "refactor",
+        "detector": "signature",
+        "count": 1,
+        "description": "1 signature work items \u2014 consolidate inconsistent function signatures",
+        "command": "desloppify show signature --status open",
+        "impact": 0.0,
+        "dimension": "Unknown",
+        "priority": 5,
+        "lane": "refactor_0"
+      },
+      {
+        "type": "refactor",
+        "detector": "boilerplate_duplication",
+        "count": 1,
+        "description": "1 boilerplate_duplication work items \u2014 extract shared boilerplate into reusable helpers or base classes",
+        "command": "desloppify show boilerplate_duplication --status open",
+        "impact": 0.0,
+        "dimension": "Duplication",
+        "priority": 6,
+        "lane": "refactor_1"
+      },
+      {
+        "type": "refactor",
+        "detector": "review",
+        "count": 82,
+        "description": "82 review work items need investigation \u2014 run `desloppify show review --status open` to see them",
+        "command": "desloppify show review --status open",
+        "impact": 0.0,
+        "dimension": "Unknown",
+        "priority": 7,
+        "lane": "refactor_2"
+      },
+      {
+        "type": "manual_fix",
+        "detector": "smells",
+        "count": 47,
+        "description": "47 smells issues \u2014 inspect with `desloppify next` and fix manually",
+        "command": "desloppify show smells --status open",
+        "impact": 0.0,
+        "dimension": "Code quality",
+        "priority": 8,
+        "lane": "refactor_0"
+      },
+      {
+        "type": "manual_fix",
+        "detector": "security",
+        "count": 18,
+        "description": "18 security issues in 3 cluster(s) \u2014 run `desloppify next`",
+        "command": "desloppify next",
+        "impact": 0.0,
+        "dimension": "Security",
+        "priority": 9,
+        "clusters": [
+          "auto/security-B110",
+          "auto/security-B104",
+          "auto/security-B608"
+        ],
+        "cluster_count": 3,
+        "lane": "refactor_0"
+      }
+    ],
+    "strategy": {
+      "fixer_leverage": {
+        "auto_fixable_count": 0,
+        "total_count": 352,
+        "coverage": 0.0,
+        "impact_ratio": 0.0,
+        "recommendation": "none"
+      },
+      "lanes": {
+        "restructure": {
+          "actions": [
+            1
+          ],
+          "file_count": 4,
+          "total_impact": 0.0,
+          "automation": "manual",
+          "run_first": false
+        },
+        "refactor_0": {
+          "actions": [
+            2,
+            3,
+            5,
+            8,
+            9
+          ],
+          "file_count": 17,
+          "total_impact": 0.0,
+          "automation": "manual",
+          "run_first": false
+        },
+        "refactor_1": {
+          "actions": [
+            6
+          ],
+          "file_count": 1,
+          "total_impact": 0.0,
+          "automation": "manual",
+          "run_first": false
+        },
+        "refactor_2": {
+          "actions": [
+            7
+          ],
+          "file_count": 1,
+          "total_impact": 0.0,
+          "automation": "manual",
+          "run_first": false
+        },
+        "test_coverage": {
+          "actions": [
+            4
+          ],
+          "file_count": 4,
+          "total_impact": 0.0,
+          "automation": "manual",
+          "run_first": false
+        }
+      },
+      "can_parallelize": false,
+      "hint": "Work through actions in priority order. Rescan after each fix to track progress. Review: 82 issue(s) \u2014 `desloppify show review --status open`."
+    },
+    "tools": {
+      "fixers": [],
+      "move": {
+        "available": true,
+        "relevant": true,
+        "reason": "4 orphaned files",
+        "usage": "desloppify move <source> <dest> [--dry-run]"
+      },
+      "plan": {
+        "command": "desloppify plan",
+        "description": "Generate prioritized markdown cleanup plan"
+      },
+      "badge": {
+        "generated": false,
+        "in_readme": false,
+        "path": "scorecard.png",
+        "recommendation": null
+      }
+    },
+    "debt": {
+      "overall_gap": 0.8,
+      "wontfix_count": 0,
+      "worst_dimension": "Test health",
+      "worst_gap": 13.5,
+      "trend": "growing"
+    },
+    "milestone": null,
+    "primary_action": {
+      "command": "desloppify show orphaned --status open",
+      "description": "4 orphaned issues \u2014 delete dead files or relocate with `desloppify move`"
+    },
+    "why_now": "Work through actions in priority order. Rescan after each fix to track progress. Review: 82 issue(s) \u2014 `desloppify show review --status open`.",
+    "verification_step": {
+      "command": "desloppify scan",
+      "reason": "revalidate after changes"
+    },
+    "risk_flags": [],
+    "strict_target": {
+      "target": 85.0,
+      "current": 75.5,
+      "gap": 9.5,
+      "state": "below",
+      "warning": null
+    },
+    "reminders": [
+      {
+        "type": "review_issues_pending",
+        "message": "82 review work item(s) need investigation. Run `desloppify show review --status open` to see the work queue.",
+        "command": "desloppify show review --status open",
+        "priority": 1,
+        "severity": "high"
+      },
+      {
+        "type": "stagnant_nudge",
+        "message": "Code quality has been stuck at 82.5% for 3 scans. Try tackling it from a different angle \u2014 run `desloppify next` to find the right entry point.",
+        "command": null,
+        "priority": 2,
+        "severity": "medium"
+      },
+      {
+        "type": "stagnant_nudge",
+        "message": "Duplication has been at 99.6% for 3 scans. The remaining items may be worth marking as wontfix if they're intentional.",
+        "command": null,
+        "priority": 2,
+        "severity": "medium"
+      },
+      {
+        "type": "wontfix_growing",
+        "message": "Wontfix debt is growing. Review stale decisions: `desloppify show --status wontfix`.",
+        "command": "desloppify show --status wontfix",
+        "priority": 2,
+        "severity": "medium"
+      },
+      {
+        "type": "zone_classification",
+        "message": "11 of 30 files classified as non-production (5 script, 6 test). Override with `desloppify zone set <file> production` if any are misclassified.",
+        "command": "desloppify zone show",
+        "priority": 2,
+        "severity": "medium"
+      },
+      {
+        "type": "feedback_nudge",
+        "message": "If you notice patterns desloppify doesn't detect, false positives, or issues that seem off, file an issue at https://github.com/peteromalley/desloppify/issues \u2014 include the file and what you expected. It helps improve the tool.",
+        "command": null,
+        "priority": 3,
+        "severity": "low"
+      },
+      {
+        "type": "report_scores",
+        "message": "ALWAYS share ALL scores with the user: overall, objective, and strict, plus every dimension score (lenient + strict), including subjective dimensions. The goal is to maximize strict scores.",
+        "command": null,
+        "no_decay": true,
+        "priority": 3,
+        "severity": "low"
+      }
+    ],
+    "reminder_history": {
+      "zone_classification": 2,
+      "report_scores": 2,
+      "review_issues_pending": 1,
+      "stagnant_nudge": 2,
+      "wontfix_growing": 1,
+      "feedback_nudge": 1
+    }
+  },
+  "config": {
+    "target_strict_score": 85,
+    "review_max_age_days": 30,
+    "review_batch_max_files": 80,
+    "holistic_max_age_days": 30,
+    "generate_scorecard": true,
+    "badge_path": "scorecard.png",
+    "exclude": [
+      ".venv",
+      ".pytest_cache",
+      "dist",
+      "dist-release",
+      "build"
+    ],
+    "ignore": [],
+    "ignore_metadata": {},
+    "zone_overrides": {},
+    "review_dimensions": [],
+    "large_files_threshold": 0,
+    "props_threshold": 0,
+    "issue_noise_budget": 10,
+    "issue_noise_global_budget": 0,
+    "execution_log_max_entries": 10000,
+    "needs_rescan": false,
+    "languages": {},
+    "commit_tracking_enabled": true,
+    "commit_pr": 0,
+    "commit_default_branch": "",
+    "commit_message_template": "desloppify: {status} {count} issue(s) \u2014 {summary}",
+    "trust_plugins": false,
+    "transition_messages": {},
+    "hermes_enabled": false,
+    "hermes_models": {
+      "execute": "openrouter:x-ai/grok-4.20-beta",
+      "review": "openrouter:google/gemini-3.1-pro-preview"
+    }
+  },
+  "plan": {
+    "active": true,
+    "focus": null,
+    "total_ordered": 108,
+    "total_skipped": 0,
+    "plan_overrides_narrative": true
+  }
+}

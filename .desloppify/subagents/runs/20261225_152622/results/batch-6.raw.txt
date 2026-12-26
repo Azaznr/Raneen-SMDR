@@ -1,0 +1,143 @@
+{
+  "batch": "abstraction_fitness",
+  "batch_index": 6,
+  "assessments": {
+    "abstraction_fitness": 73.5
+  },
+  "dimension_notes": {
+    "abstraction_fitness": {
+      "evidence": [
+        "Flat bounded modules (parser/collector/spool/pipeline/db/auth/ipc/reports) with no Protocol/base-class layer, no util/god-helper module, and dataclasses ParsedLeg/ParseResult/CallFilter/CollectorStats where shape matters",
+        "Only pass-through-like wrapper found is Framer.leftover()->bytes(buffer), which is a real encapsulation boundary, not forwarding ceremony",
+        "Counterweight: config/params/rows/status are plain dicts across service_core.py (47 .get calls), main_window.py (47), ipc.py and reports.py; backend/core/db parameters are untyped",
+        "Abstraction leaks: auth.py uses db.conn and db._lock throughout, backup.py rewires core.db/auth/config and calls core._start_collector, service_core reads pipeline._queue, main_window backup/restore branch on hasattr(backend,'core') and call core.db.backup_to/restore_database directly",
+        "Database (522 LOC) spans schema/migrations, ingest/correlation, query/summary, settings, events, stats, backup and retention; MainWindow (819 LOC, ~30 methods) spans four pages plus export/backup/restore/diagnostics"
+      ],
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor",
+      "confidence": "high",
+      "sub_axes": {
+        "abstraction_leverage": 76.0,
+        "indirection_cost": 82.0,
+        "interface_honesty": 66.0,
+        "delegation_density": 88.0,
+        "definition_directness": 74.0,
+        "type_discipline": 56.0
+      }
+    }
+  },
+  "dimension_judgment": {
+    "abstraction_fitness": {
+      "dimension_character": "The codebase mostly favors direct domain modules over indirection: a developer can trace frame->spool->pipeline->db and GUI->backend->core without wrapper chains. That directness is undercut at the seams, where untyped dict bags and private-attribute reach-through make several nominal boundaries (Database, backend, ServiceCore) dishonest.",
+      "score_rationale": "Well above the 60 significant-drag anchor because there is essentially no speculative abstraction, but below 80 solid because the two largest classes concentrate responsibilities and the main cross-module contracts are implicit dicts. Mixed evidence is scored conservatively."
+    }
+  },
+  "issues": [
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "backend_abstraction_leak",
+      "summary": "GUI bypasses its own backend abstraction for backup/restore via hasattr(backend,'core')",
+      "related_files": [
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/service_core.py"
+      ],
+      "evidence": [
+        "main_window.py:756-757 calls self.backend.core.db.backup_to(path); :783-785 calls restore_database(self.backend.core,path), while the pipe path uses data.backup/data.restore ops",
+        "LocalBackend and PipeBackend share only an untyped call(op,params) convention, so the divergent paths are invisible in the interface"
+      ],
+      "suggestion": "Give both backends the same backup_to(path)/restore_from(path) methods (local one may use staging ops too) and delete the hasattr branches from MainWindow.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "leaky_boundaries"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "auth_reaches_into_database_internals",
+      "summary": "AuthService and backup.py operate on Database/ServiceCore privates instead of domain APIs",
+      "related_files": [
+        "src/raneen_smdr/auth.py",
+        "src/raneen_smdr/backup.py",
+        "src/raneen_smdr/db.py"
+      ],
+      "evidence": [
+        "auth.py repeatedly uses self.db.conn and self.db._lock for account SQL (lines 74-168); Database exposes no account methods",
+        "backup.py assigns core.db, core.auth.db, core.config and calls core._start_collector (lines 73-94); service_core.py:292 reads pipeline._queue"
+      ],
+      "suggestion": "Add narrow Database account methods and a ServiceCore.replace_database()/queue_depth() surface; keep conn/_lock/_queue private to their owners.",
+      "confidence": "high",
+      "impact_scope": "module",
+      "fix_scope": "multi_file_refactor",
+      "root_cause_cluster": "leaky_boundaries"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "dict_bag_contracts",
+      "summary": "Config, IPC params, call rows and status cross modules as untyped dict bags",
+      "related_files": [
+        "src/raneen_smdr/service_core.py",
+        "src/raneen_smdr/ui/main_window.py",
+        "src/raneen_smdr/reports.py",
+        "src/raneen_smdr/ipc.py"
+      ],
+      "evidence": [
+        "DEFAULT_CONFIG/validate_config/_filter/_status all traffic in dict; _filter manually re-extracts 10 keys with defaults duplicated from UI current_filter",
+        "reports.row_values/export_* consume row dicts whose keys are defined only by db.query_calls SELECT l.* plus parse_state"
+      ],
+      "suggestion": "Introduce one Config dataclass (from_dict/to_dict at the IPC edge) and a typed row/status shape; keep JSON dicts only at the wire boundary.",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "database_and_mainwindow_concentration",
+      "summary": "Database and MainWindow each accumulate unrelated responsibilities",
+      "related_files": [
+        "src/raneen_smdr/db.py",
+        "src/raneen_smdr/ui/main_window.py"
+      ],
+      "evidence": [
+        "db.py: schema DDL, migrations, ingest, correlation, query, settings, events, backup_to, apply_retention in one 522-line class",
+        "main_window.py: login/setup/logs/settings construction, i18n relabeling, filtering, export/print, backup/restore staging, diagnostics in 819 lines"
+      ],
+      "suggestion": "Extract only along existing seams when next touched: settings/account store from Database, and settings-page/export actions from MainWindow; do not add a framework layer.",
+      "confidence": "medium",
+      "impact_scope": "subsystem",
+      "fix_scope": "multi_file_refactor"
+    }
+  ],
+  "retrospective": {
+    "root_causes": [
+      "Small direct codebase whose seams grew as untyped dicts/strings rather than named contracts"
+    ],
+    "likely_symptoms": [],
+    "possible_false_positives": [
+      "Packet facade_modules count ordinary imports in main_window/service_core as re-exports; neither is a re-export facade"
+    ]
+  },
+  "context_updates": {
+    "abstraction_fitness": {
+      "add": [
+        {
+          "header": "Direct modules, no speculative interfaces",
+          "description": "Parser, collector, spool, pipeline, db, auth and ipc are concrete domain modules; extension happens by composition (on_frame callback, backend call) rather than Protocol hierarchies, keeping traceability high.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Dataclasses at parse and filter seams",
+          "description": "ParsedLeg/ParseResult/CallFilter give the two most shape-sensitive internal contracts explicit fields, which is why dict bags elsewhere stand out as inconsistency rather than house style.",
+          "settled": true,
+          "positive": true
+        },
+        {
+          "header": "Private reach-through marks weak boundaries",
+          "description": "Where a collaborator needs db.conn, pipeline._queue or core._start_collector, the owning class is missing a domain method; these spots predict change coupling.",
+          "settled": true,
+          "positive": false
+        }
+      ]
+    }
+  }
+}

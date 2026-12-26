@@ -39,13 +39,20 @@ STATUS_LABELS = {
 }
 
 
-def row_values(row: dict, lang: str = "ar") -> list:
+def row_values(row: dict, lang: str = "ar", datetime_format: str | None = None,
+               display_timezone: str | None = None) -> list:
     exts = sorted({(row.get("party1_device") or ""), (row.get("party2_device") or "")})
     ext_text = ", ".join(e[1:] for e in exts if e[:1].upper() == "E" and e[1:].isdigit())
     values = []
     for key, _en, _ar in COLUMNS:
         if key == "extensions":
             values.append(ext_text or "—")
+        elif key == "start_original" and datetime_format \
+                and row.get("start_utc"):
+            from .timeutil import format_datetime
+            values.append(format_datetime(row["start_utc"],
+                                          datetime_format,
+                                          display_timezone))
         elif key == "direction":
             values.append(DIRECTION_LABELS[lang].get(row.get(key), row.get(key) or "—"))
         elif key == "status":
@@ -65,7 +72,9 @@ def _safe_cell(value):
 
 def export_xlsx(rows, dest_path: str, company: str = "", lang: str = "ar",
                 summary: dict | None = None, progress=None,
-                cancel=None) -> int:
+                cancel=None, company_logo: bytes | None = None,
+                datetime_format: str | None = None,
+                display_timezone: str | None = None) -> int:
     """Write-only XLSX, streamed. Returns row count. Atomic via temp file."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
@@ -87,7 +96,8 @@ def export_xlsx(rows, dest_path: str, company: str = "", lang: str = "ar",
         if cancel is not None and cancel():
             wb.close()
             raise InterruptedError("export cancelled")
-        ws.append([_safe_cell(v) for v in row_values(row, lang)])
+        ws.append([_safe_cell(v) for v in row_values(
+            row, lang, datetime_format, display_timezone)])
         count += 1
         if progress and count % 1000 == 0:
             progress(count)
@@ -97,12 +107,12 @@ def export_xlsx(rows, dest_path: str, company: str = "", lang: str = "ar",
             ws2.append([key, value])
     tmp = dest_path + ".tmp"
     wb.save(tmp)
-    _inject_logo_xlsx(tmp)
+    _inject_logo_xlsx(tmp, company_logo)
     os.replace(tmp, dest_path)
     return count
 
 
-def _inject_logo_xlsx(path: str) -> None:
+def _inject_logo_xlsx(path: str, company_logo: bytes | None = None) -> None:
     """Embed the brand logo PNG into the first sheet.
 
     openpyxl image support needs Pillow (not a dependency) and the
@@ -115,7 +125,11 @@ def _inject_logo_xlsx(path: str) -> None:
 
     from .brand import LOGO_SVG, render_png
     try:
-        png = render_png(LOGO_SVG, 360)
+        # Company logo (PNG) replaces the brand mark when set;
+        # JPEG cannot ride the PNG drawing part, brand is fallback.
+        png = company_logo if company_logo and \
+            company_logo.startswith(b"\x89PNG") else \
+            render_png(LOGO_SVG, 360)
         with zipfile.ZipFile(path) as zin:
             names = zin.namelist()
             sheet = next(n for n in names
@@ -195,7 +209,10 @@ def _inject_logo_xlsx(path: str) -> None:
 
 
 def build_report_html(rows: list[dict], company: str = "", lang: str = "ar",
-                      summary: dict | None = None) -> str:
+                      summary: dict | None = None,
+                      company_logo: bytes | None = None,
+                      datetime_format: str | None = None,
+                      display_timezone: str | None = None) -> str:
     import html as html_mod
     rtl = lang == "ar"
     headers = "".join(f"<th>{html_mod.escape(ar if rtl else en)}</th>"
@@ -203,12 +220,21 @@ def build_report_html(rows: list[dict], company: str = "", lang: str = "ar",
     body_rows = []
     for row in rows:
         cells = "".join(
-            f"<td>{html_mod.escape(str(v))}</td>" for v in row_values(row, lang))
+            f"<td>{html_mod.escape(str(v))}</td>" for v in row_values(
+                row, lang, datetime_format, display_timezone))
         body_rows.append(f"<tr>{cells}</tr>")
     title = html_mod.escape(company or "Raneen SMDR")
     from .brand import logo_png_data_uri
     try:
-        logo_img = (f'<img src="{logo_png_data_uri(360)}" '
+        if company_logo:
+            import base64
+            mime = ("image/png" if company_logo.startswith(b"\x89PNG")
+                    else "image/jpeg")
+            src = (f"data:{mime};base64,"
+                   + base64.b64encode(company_logo).decode())
+        else:
+            src = logo_png_data_uri(360)
+        logo_img = (f'<img src="{src}" '
                     'style="height:44px" alt="Raneen SMDR">')
     except Exception:
         logo_img = ""
@@ -233,7 +259,10 @@ td {{ border:1px solid #d7e0e8; padding:5px 6px; font-size:9pt; }}
 
 
 def export_pdf(rows: list[dict], dest_path: str, company: str = "",
-               lang: str = "ar", summary: dict | None = None) -> int:
+               lang: str = "ar", summary: dict | None = None,
+               company_logo: bytes | None = None,
+               datetime_format: str | None = None,
+               display_timezone: str | None = None) -> int:
     """PDF via Qt for correct Arabic shaping. Requires a QApplication
     (offscreen is fine)."""
     from PySide6.QtCore import QMarginsF
@@ -248,7 +277,9 @@ def export_pdf(rows: list[dict], dest_path: str, company: str = "",
         QMarginsF(12, 12, 12, 12), QPageLayout.Unit.Millimeter))
     writer.setTitle("Raneen SMDR Report")
     doc = QTextDocument()
-    doc.setHtml(build_report_html(rows, company, lang, summary))
+    doc.setHtml(build_report_html(rows, company, lang, summary,
+                                  company_logo, datetime_format,
+                                  display_timezone))
     doc.setPageSize(writer.pageLayout().paintRectPixels(writer.resolution()).size())
     doc.print_(writer)
     os.replace(tmp, dest_path)
