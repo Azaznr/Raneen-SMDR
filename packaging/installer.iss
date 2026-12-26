@@ -28,6 +28,7 @@ OutputBaseFilename=RaneenSMDR-Setup-v{#AppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
 LicenseFile=..\LICENSE.txt
 SetupIconFile=raneen.ico
 UninstallDisplayIcon={app}\ui\RaneenSMDR.exe
@@ -90,10 +91,9 @@ Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Raneen 
 Filename: "sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden waituntilterminated
 Filename: "{app}\ui\RaneenSMDR.exe"; Description: "Launch Raneen SMDR"; Flags: nowait postinstall skipifsilent
 
-[UninstallRun]
-Filename: "sc.exe"; Parameters: "stop {#ServiceName}"; Flags: runhidden waituntilterminated; RunOnceId: "StopSvc"
-Filename: "{app}\service\RaneenSMDRCollector.exe"; Parameters: "remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSvc"
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Raneen SMDR Collector"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveFw"
+; Service stop/wait/remove and firewall cleanup run from [Code]
+; CurUninstallStepChanged (usUninstall) so the STOPPED wait is
+; guaranteed to complete before the service is removed.
 ; ProgramData records are preserved by default (see [Code]).
 
 [Code]
@@ -110,16 +110,64 @@ begin
   Result := not ServiceExists;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function ServiceStopped: Boolean;
 var
   ResultCode: Integer;
 begin
-  { Upgrade: stop the running collector so its exe/DB are not locked.
-    Data in ProgramData is untouched. }
-  if ServiceExists then
+  { sc.exe stop only sends the request; the service may stay
+    STOP_PENDING while it closes the DB/files. Query the real state. }
+  if not ServiceExists then
+    Result := True
+  else
+    Result := Exec('cmd.exe',
+                   '/c sc.exe query {#ServiceName} | findstr /C:"STOPPED"',
+                   '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+              and (ResultCode = 0);
+end;
+
+function WaitServiceStopped: Boolean;
+var
+  Attempt: Integer;
+begin
+  { Poll every 500 ms for up to 30 seconds. }
+  for Attempt := 1 to 60 do
+  begin
+    if ServiceStopped then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(500);
+  end;
+  Result := ServiceStopped;
+end;
+
+function StopServiceAndWait: Boolean;
+var
+  ResultCode: Integer;
+begin
+  if not ServiceExists then
+    Result := True
+  else
+  begin
     Exec('sc.exe', 'stop {#ServiceName}', '', SW_HIDE,
          ewWaitUntilTerminated, ResultCode);
-  Result := '';
+    Result := WaitServiceStopped;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  { Upgrade: stop the running collector AND wait until it is really
+    STOPPED before any file is copied, so its exe is not locked.
+    Data in ProgramData is untouched. }
+  if StopServiceAndWait then
+    Result := ''
+  else
+    Result := 'Raneen SMDR Collector service did not stop within ' +
+              '30 seconds. Stop RaneenSMDRCollector in Windows ' +
+              'Services, confirm it shows Stopped, then run this ' +
+              'installer again. Your call data was not changed.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -153,7 +201,27 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    { Stop and wait for STOPPED (up to 30 s) BEFORE removing the
+      service; removing a still-running service can fail or leave
+      it marked for deletion until reboot. }
+    if not StopServiceAndWait then
+      if not UninstallSilent then
+        MsgBox('Raneen SMDR Collector service did not stop within ' +
+               '30 seconds. Uninstall will continue, but the ' +
+               'service may remain until the next restart. ' +
+               'Your call data in ProgramData is preserved.',
+               mbError, MB_OK);
+    Exec(ExpandConstant('{app}\service\RaneenSMDRCollector.exe'),
+         'remove', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec('netsh.exe',
+         'advfirewall firewall delete rule name="Raneen SMDR Collector"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
     { Silent uninstall always preserves data; interactive asks. }

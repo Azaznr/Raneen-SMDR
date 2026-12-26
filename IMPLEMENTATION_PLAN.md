@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Phases per engineering reference section 14. Status at 0.9.1-rc.5 (Release Candidate):
+Phases per engineering reference section 14. Status at 0.9.1-rc.6 (Release Candidate):
 
 | Phase | Scope | Status |
 |---|---|---|

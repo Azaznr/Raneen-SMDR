@@ -1,4 +1,4 @@
-# Test Report — 0.9.1-rc.5 (Release Candidate)
+# Test Report — 0.9.1-rc.6 (Release Candidate)
 
 Environment: Linux VM (4 cores), Python 3.12.3, PySide6-Essentials
 6.12.1 (Qt offscreen; a local EGL stub was needed on this VM only),

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — Settings improvements + dialog theme (owner spec)
+## 0.9.1-rc.6 — installer service-stop wait + settings improvements
+- Installer: upgrade and uninstall now wait until the collector
+  service is really STOPPED (poll 500 ms, up to 30 s) before
+  copying files or removing the service; a service that does not
+  stop aborts the upgrade with a clear message and untouched
+  ProgramData. CloseApplications=yes is now explicit.
 - Connection test on Windows: a taken port now reports PORT_IN_USE.
   Python translates WSAEACCES (10013) to errno 13, so classification
   now uses OSError.winerror; collector/probe bind with
