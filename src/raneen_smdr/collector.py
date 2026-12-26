@@ -9,6 +9,7 @@ kept open (IP Office holds SMDR open between calls).
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 import threading
 import time
@@ -117,7 +118,7 @@ class Collector:
     def _receive_loop(self):
         try:
             srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            _set_bind_options(srv)
             srv.bind((self.bind_ip, self.port))
             srv.listen(8)
             srv.settimeout(SOCKET_TIMEOUT_S)
@@ -237,34 +238,58 @@ class Collector:
         self.stats.last_received_utc = utc_now()
 
 
-def classify_bind_error(errno_value: int | None, port: int) -> str:
-    """Map a bind-probe errno to a stable error code.
+def _set_bind_options(sock: socket.socket) -> None:
+    """Bind options per platform.
 
-    Windows reports a taken port as WSAEADDRINUSE (10048), but with
-    SO_REUSEADDR it can instead surface WSAEACCES (10013) — the same
-    code used for excluded port ranges. 10013 on a non-privileged
-    port therefore means "unavailable/in use", not a permissions
-    problem the user can fix by running as administrator; only a
-    privileged port (<1024) is a genuine permission denial. POSIX
-    EACCES (13) keeps its permission meaning.
+    POSIX: SO_REUSEADDR so a restarted collector can rebind despite
+    TIME_WAIT. Windows: SO_REUSEADDR there instead lets a second
+    process bind an already-listening address/port and hijack its
+    traffic, so use SO_EXCLUSIVEADDRUSE — a taken port then fails
+    cleanly with WSAEADDRINUSE and no other process can steal the
+    SMDR stream from the running collector.
     """
-    if errno_value in (99, 10049):  # EADDRNOTAVAIL / WSAEADDRNOTAVAIL
+    if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+
+def classify_bind_error(errno_value: int | None, port: int,
+                        winerror: int | None = None) -> str:
+    """Map a bind-probe error to a stable error code.
+
+    On Windows, Python translates WSA codes into POSIX-like
+    ``errno`` (WSAEACCES 10013 -> errno 13, WSAEADDRINUSE 10048 ->
+    98, WSAEADDRNOTAVAIL 10049 -> 99); the original code survives
+    only in ``OSError.winerror``. Classifying on errno alone made
+    a taken Windows port (10013) indistinguishable from a POSIX
+    privileged-port EACCES (13) — the rc.5 CI failure. So winerror
+    wins when present. WSAEACCES on a non-privileged port means
+    "unavailable/in use" (taken port or excluded range), not a
+    permissions problem running as administrator would fix; only
+    a privileged port (<1024) is a genuine permission denial.
+    """
+    if winerror is not None:
+        if winerror == 10049:  # WSAEADDRNOTAVAIL
+            return "BIND_IP_NOT_LOCAL"
+        if winerror == 10013:  # WSAEACCES
+            return ("PORT_PERMISSION_DENIED" if port < 1024
+                    else "PORT_IN_USE")
+        return "PORT_IN_USE"  # 10048 WSAEADDRINUSE and the rest
+    if errno_value == 99:  # EADDRNOTAVAIL
         return "BIND_IP_NOT_LOCAL"
     if errno_value == 13:  # POSIX EACCES (privileged port)
         return "PORT_PERMISSION_DENIED"
-    if errno_value == 10013:  # WSAEACCES
-        return ("PORT_PERMISSION_DENIED" if port < 1024
-                else "PORT_IN_USE")
-    # 98 EADDRINUSE, 10048 WSAEADDRINUSE, and anything else: the
-    # port could not be taken over.
+    # 98 EADDRINUSE and anything else: port could not be taken over.
     return "PORT_IN_USE"
 
 
 def test_bind(bind_ip: str, port: int) -> tuple[bool, str]:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            _set_bind_options(s)
             s.bind((bind_ip, port))
         return True, "ok"
     except OSError as exc:
-        return False, classify_bind_error(exc.errno, port)
+        return False, classify_bind_error(
+            exc.errno, port, getattr(exc, "winerror", None))

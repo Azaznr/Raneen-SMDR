@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased — Settings improvements + dialog theme (owner spec)
+- Connection test on Windows: a taken port now reports PORT_IN_USE.
+  Python translates WSAEACCES (10013) to errno 13, so classification
+  now uses OSError.winerror; collector/probe bind with
+  SO_EXCLUSIVEADDRUSE on Windows instead of SO_REUSEADDR (which
+  could let another process hijack the SMDR port).
 - Account: current username shown read-only; username change and
   password change are separate operations (both gated by the
   current password); show/hide toggles, live strength meter with

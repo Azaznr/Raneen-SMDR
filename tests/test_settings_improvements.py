@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from raneen_smdr.auth import password_strength, validate_username
-from raneen_smdr.collector import classify_bind_error
+from raneen_smdr.collector import classify_bind_error, test_bind as probe_bind
 from raneen_smdr.service_core import ServiceCore, validate_config
 from raneen_smdr.timeutil import format_datetime
 from raneen_smdr.ui.i18n import STRINGS
@@ -161,15 +161,29 @@ def test_account_username_separate_from_password(core):
 
 
 def test_bind_error_classification_windows():
-    # Windows CI rc.5: bind probe on a taken port raised WSAEACCES
-    # (10013) instead of WSAEADDRINUSE (10048).
-    assert classify_bind_error(10048, 9000) == "PORT_IN_USE"
-    assert classify_bind_error(10013, 9000) == "PORT_IN_USE"
-    assert classify_bind_error(10013, 80) == "PORT_PERMISSION_DENIED"
+    # Windows CI rc.5: bind probe on a taken ephemeral port failed
+    # as PORT_PERMISSION_DENIED. Root cause: Python translates WSA
+    # codes into POSIX-like errno (10013 -> 13) and keeps the
+    # original only in OSError.winerror, so errno-only
+    # classification mistook a taken port for POSIX EACCES.
+    # (errno, port, winerror) triples as Python actually raises:
+    assert classify_bind_error(13, 9000, 10013) == "PORT_IN_USE"
+    assert classify_bind_error(13, 80, 10013) == "PORT_PERMISSION_DENIED"
+    assert classify_bind_error(98, 9000, 10048) == "PORT_IN_USE"
+    assert classify_bind_error(99, 9000, 10049) == "BIND_IP_NOT_LOCAL"
+    # POSIX (no winerror):
     assert classify_bind_error(98, 9000) == "PORT_IN_USE"
     assert classify_bind_error(13, 80) == "PORT_PERMISSION_DENIED"
-    assert classify_bind_error(10049, 9000) == "BIND_IP_NOT_LOCAL"
     assert classify_bind_error(99, 9000) == "BIND_IP_NOT_LOCAL"
+    # Real probe against a held ephemeral port (the CI scenario):
+    blocker = socket.socket()
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    try:
+        ok, detail = probe_bind("127.0.0.1", blocker.getsockname()[1])
+        assert not ok and detail == "PORT_IN_USE"
+    finally:
+        blocker.close()
 
 
 def test_connection_test_reasons_without_disrupting(core):
