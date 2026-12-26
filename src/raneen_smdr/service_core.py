@@ -496,12 +496,10 @@ class ServiceCore:
             if ok:
                 return {"ok": True, "detail": "port_free",
                         "note": "port free is not proof of PBX delivery"}
-            errno = detail.rsplit(" ", 1)[-1]
-            if errno in ("99", "10049"):
-                return {"ok": False, "error": "BIND_IP_NOT_LOCAL"}
-            if errno in ("13", "10013"):
-                return {"ok": False, "error": "PORT_PERMISSION_DENIED"}
-            return {"ok": False, "error": "PORT_IN_USE"}
+            # detail is already a stable code from classify_bind_error
+            # (Windows WSAEACCES on a taken non-privileged port maps
+            # to PORT_IN_USE there, not PORT_PERMISSION_DENIED).
+            return {"ok": False, "error": detail}
         if not cfg.get("pbx_ip"):
             return {"ok": False, "error": "PBX_IP_REQUIRED"}
         if self.collector and self.collector.mode == "connect" \

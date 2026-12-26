@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from raneen_smdr.auth import password_strength, validate_username
+from raneen_smdr.collector import classify_bind_error
 from raneen_smdr.service_core import ServiceCore, validate_config
 from raneen_smdr.timeutil import format_datetime
 from raneen_smdr.ui.i18n import STRINGS
@@ -157,6 +158,18 @@ def test_account_username_separate_from_password(core):
     same = core.handle("auth.change_password", {
         "current": PASSWORD, "new": PASSWORD}, token)
     assert same["error"] == "PASSWORD_UNCHANGED"
+
+
+def test_bind_error_classification_windows():
+    # Windows CI rc.5: bind probe on a taken port raised WSAEACCES
+    # (10013) instead of WSAEADDRINUSE (10048).
+    assert classify_bind_error(10048, 9000) == "PORT_IN_USE"
+    assert classify_bind_error(10013, 9000) == "PORT_IN_USE"
+    assert classify_bind_error(10013, 80) == "PORT_PERMISSION_DENIED"
+    assert classify_bind_error(98, 9000) == "PORT_IN_USE"
+    assert classify_bind_error(13, 80) == "PORT_PERMISSION_DENIED"
+    assert classify_bind_error(10049, 9000) == "BIND_IP_NOT_LOCAL"
+    assert classify_bind_error(99, 9000) == "BIND_IP_NOT_LOCAL"
 
 
 def test_connection_test_reasons_without_disrupting(core):

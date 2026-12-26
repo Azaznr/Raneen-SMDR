@@ -237,6 +237,29 @@ class Collector:
         self.stats.last_received_utc = utc_now()
 
 
+def classify_bind_error(errno_value: int | None, port: int) -> str:
+    """Map a bind-probe errno to a stable error code.
+
+    Windows reports a taken port as WSAEADDRINUSE (10048), but with
+    SO_REUSEADDR it can instead surface WSAEACCES (10013) — the same
+    code used for excluded port ranges. 10013 on a non-privileged
+    port therefore means "unavailable/in use", not a permissions
+    problem the user can fix by running as administrator; only a
+    privileged port (<1024) is a genuine permission denial. POSIX
+    EACCES (13) keeps its permission meaning.
+    """
+    if errno_value in (99, 10049):  # EADDRNOTAVAIL / WSAEADDRNOTAVAIL
+        return "BIND_IP_NOT_LOCAL"
+    if errno_value == 13:  # POSIX EACCES (privileged port)
+        return "PORT_PERMISSION_DENIED"
+    if errno_value == 10013:  # WSAEACCES
+        return ("PORT_PERMISSION_DENIED" if port < 1024
+                else "PORT_IN_USE")
+    # 98 EADDRINUSE, 10048 WSAEADDRINUSE, and anything else: the
+    # port could not be taken over.
+    return "PORT_IN_USE"
+
+
 def test_bind(bind_ip: str, port: int) -> tuple[bool, str]:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -244,4 +267,4 @@ def test_bind(bind_ip: str, port: int) -> tuple[bool, str]:
             s.bind((bind_ip, port))
         return True, "ok"
     except OSError as exc:
-        return False, f"PORT_IN_USE: {exc.errno or exc}"
+        return False, classify_bind_error(exc.errno, port)
