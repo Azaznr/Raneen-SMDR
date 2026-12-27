@@ -8,7 +8,7 @@ DATETIME_FORMATS = ("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd hh:mm AP",
                     "dd/MM/yyyy HH:mm", "dd/MM/yyyy hh:mm AP",
                     "MM/dd/yyyy hh:mm AP")
 PAGE_SIZES = (25, 50, 100)
-REFRESH_SECONDS = (10, 30, 60, 300)
+REFRESH_SECONDS = (5, 10, 30, 60, 300)
 BACKUP_SCHEDULES = ("off", "daily", "weekly")
 
 

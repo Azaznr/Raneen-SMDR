@@ -20,12 +20,15 @@ from PySide6.QtWidgets import (
 from .. import VERSION
 from ..about import FLOW_STEPS, LICENSES, SECTIONS
 from ..brand import ICON_SVG, LOGO_DARK_SVG, LOGO_SVG
-from ..reports import COLUMNS, export_pdf, export_xlsx, row_values
+from ..reports import (COLUMNS, export_pdf, export_xlsx,
+                       print_report as render_print_report, row_values)
+from ..firewall import collector_program_path, launch_elevated_repair
 from ..support import CHANNELS, find_guide, load_license_entries, mailto_url
 from ..timeutil import available_timezones, system_timezone
 from .i18n import Translator
-from .log_state import (empty_state, format_duration, pagination,
-                        pbx_badge_key, service_badge_key)
+from .log_state import (clock_drift_date, empty_state, format_duration,
+                        pagination, pbx_badge_key, records_signature,
+                        service_badge_key)
 from .settings_state import (BACKUP_SCHEDULES, DATETIME_FORMATS,
                              PAGE_SIZES, REFRESH_SECONDS,
                              RETENTION_CHOICES, format_bytes, valid_ip)
@@ -117,7 +120,10 @@ class MainWindow(QMainWindow):
         self._db_total = None
         self._dt_format = "yyyy-MM-dd HH:mm:ss"
         self._display_tz = system_timezone()
-        self._auto_refresh = False
+        self._auto_refresh = True
+        self._records_signature = None
+        self._clock_drift_date = None
+        self._exporting = False
         self._config = {}
         self.setWindowTitle("Raneen SMDR")
         self.setWindowIcon(app_icon())
@@ -343,6 +349,33 @@ class MainWindow(QMainWindow):
         widget.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         return widget
 
+    @staticmethod
+    def _this_pc_ips() -> list[str]:
+        """This PC's LAN IPv4 addresses, shown to the customer as
+        the exact destination to enter in Avaya Manager."""
+        import socket
+        found = []
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None,
+                                           socket.AF_INET):
+                ip = info[4][0]
+                if ip not in found and not ip.startswith(
+                        ("127.", "169.254.")):
+                    found.append(ip)
+        except OSError:
+            pass
+        return found
+
+    def _avaya_values_text(self, port: int, ips=None) -> str:
+        ips = ips or self._this_pc_ips()
+        ip = ips[0] if ips else "—"
+        return self.tr.t("avaya_values_body").format(ip=ip, port=port)
+
+    def _copy_text(self, text: str, button=None):
+        QApplication.clipboard().setText(text)
+        if button is not None:
+            button.setText(self.tr.t("copied"))
+
     def _setup_page(self):
         page = QWidget()
         outer = QVBoxLayout(page)
@@ -388,6 +421,22 @@ class MainWindow(QMainWindow):
             self._setup_labels[key] = label
             form.addRow(label, widget)
         inner.addLayout(form)
+        # Exact values to type into Avaya Manager, copyable: the
+        # customer should never guess which IP goes where.
+        self.setup_avaya_title = QLabel(objectName="formLabel")
+        inner.addWidget(self.setup_avaya_title)
+        self.setup_avaya_values = QLabel(objectName="bannerWarn")
+        self.setup_avaya_values.setWordWrap(True)
+        self.setup_avaya_values.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        inner.addWidget(self.setup_avaya_values)
+        self.setup_copy_btn = QPushButton()
+        self.setup_copy_btn.setMaximumWidth(220)
+        self.setup_copy_btn.clicked.connect(lambda: self._copy_text(
+            self.setup_avaya_values.text(), self.setup_copy_btn))
+        inner.addWidget(self.setup_copy_btn)
+        self.setup_port.valueChanged.connect(
+            lambda _v: self._render_setup_avaya_values())
         self.setup_error = QLabel(objectName="bannerErr")
         self.setup_error.hide()
         self.setup_error.setWordWrap(True)
@@ -414,6 +463,13 @@ class MainWindow(QMainWindow):
         header.addWidget(self.status_label)
         header.addWidget(self.refresh_btn)
         outer.addLayout(header)
+        # PBX clock-drift warning: records stamped far from today
+        # (e.g. PBX on 2006) fall outside the date filter and look
+        # missing; say so instead of showing an empty log.
+        self.clock_banner = QLabel(objectName="bannerWarn")
+        self.clock_banner.setWordWrap(True)
+        self.clock_banner.hide()
+        outer.addWidget(self.clock_banner)
 
         # KPI cards: chip + label on one line, number below, unit
         # stated once under the row (records/legs, not unique calls).
@@ -891,6 +947,34 @@ class MainWindow(QMainWindow):
 
         group, inner = self._group("group_avaya_setup")
         inner.addWidget(self._hint_label("avaya_setup_summary"))
+        self.conn_avaya_values = QLabel(objectName="bannerWarn")
+        self.conn_avaya_values.setWordWrap(True)
+        self.conn_avaya_values.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        inner.addWidget(self.conn_avaya_values)
+        conn_groups.append(group)
+
+        # Guided diagnosis: service Running + listening + zero
+        # frames is the exact customer trap; explain it in plain
+        # language with the values to check and one repair button.
+        group, inner = self._group("group_diagnosis")
+        self.diagnosis_label = QLabel(objectName="caption")
+        self.diagnosis_label.setWordWrap(True)
+        inner.addWidget(self.diagnosis_label)
+        diag_buttons = QHBoxLayout()
+        diag_buttons.setSpacing(8)
+        self.repair_btn = QPushButton(objectName="primary")
+        self.repair_btn.setMaximumWidth(220)
+        self.repair_btn.clicked.connect(self.repair_connection)
+        self.conn_copy_btn = QPushButton()
+        self.conn_copy_btn.setMaximumWidth(220)
+        self.conn_copy_btn.clicked.connect(lambda: self._copy_text(
+            self.conn_avaya_values.text(), self.conn_copy_btn))
+        diag_buttons.addWidget(self.repair_btn)
+        diag_buttons.addWidget(self.conn_copy_btn)
+        diag_buttons.addStretch(1)
+        inner.addLayout(diag_buttons)
+        self.diagnosis_group = group
         conn_groups.append(group)
         self.tabs.addTab(self._settings_scroll(*conn_groups), "")
 
@@ -1450,6 +1534,7 @@ class MainWindow(QMainWindow):
         for key, label in self._setup_labels.items():
             label.setText(t(key))
         self.setup_btn.setText(t("finish"))
+        self._render_setup_avaya_values()
         for combo in (self.setup_mode, self.cfg_mode):
             current = combo.currentData() or "receive"
             combo.clear()
@@ -1458,6 +1543,7 @@ class MainWindow(QMainWindow):
             combo.setCurrentIndex(max(0, combo.findData(current)))
         self.logs_title.setText(t("call_logs"))
         self.refresh_btn.setText(t("refresh"))
+        self._render_clock_banner()
         for key, (_num, label) in self.kpis.items():
             label.setText(t(key))
         self.unit_label.setText(t("unit_note"))
@@ -1504,6 +1590,10 @@ class MainWindow(QMainWindow):
         self._update_strength()
         self.test_btn.setText(t("test_connection"))
         self.apply_btn.setText(t("apply"))
+        self.repair_btn.setText(t("repair_connection"))
+        self.conn_copy_btn.setText(t("copy_avaya_values"))
+        if hasattr(self, "_last_status"):
+            self._render_diagnosis(self._last_status)
         self.gen_save.setText(t("save"))
         self.logo_choose_btn.setText(t("choose_logo"))
         self.logo_remove_btn.setText(t("remove_logo"))
@@ -1511,7 +1601,7 @@ class MainWindow(QMainWindow):
                 self._config.get("company_logo_b64")):
             self.logo_preview.setText(t("no_logo"))
         self.gen_auto_refresh.setText(t("auto_refresh"))
-        refresh_value = self.gen_refresh_seconds.currentData() or 30
+        refresh_value = self.gen_refresh_seconds.currentData() or 5
         self.gen_refresh_seconds.clear()
         for seconds in REFRESH_SECONDS:
             label = (f"{seconds} {t('seconds_word')}" if seconds < 60
@@ -1667,6 +1757,15 @@ class MainWindow(QMainWindow):
                 self.error_text(response.get("error")))
             self.login_error.show()
 
+    def _render_setup_avaya_values(self):
+        if not hasattr(self, "setup_avaya_values"):
+            return
+        self.setup_avaya_title.setText(
+            self.tr.t("avaya_values_title"))
+        self.setup_avaya_values.setText(
+            self._avaya_values_text(self.setup_port.value()))
+        self.setup_copy_btn.setText(self.tr.t("copy_avaya_values"))
+
     def do_setup(self):
         if self.setup_pass.text() != self.setup_confirm.text():
             self.setup_error.setText(self.tr.t("confirm_mismatch"))
@@ -1699,6 +1798,9 @@ class MainWindow(QMainWindow):
             self.backend.call("auth.logout")
         self._idle.stop()
         self._auto_timer.stop()
+        self._records_signature = None
+        self._clock_drift_date = None
+        self.clock_banner.hide()
         self._settings_dirty.clear()
         self._set_authenticated(False)
         self.table.setRowCount(0)
@@ -1754,14 +1856,25 @@ class MainWindow(QMainWindow):
         self.f_max.setValue(0)
         self.refresh_logs(page=1)
 
-    def refresh_logs(self, page: int | None = None):
+    def refresh_logs(self, page: int | None = None,
+                     auto: bool = False):
         if not self.authenticated:
             return
         if page is not None:
             self.page = max(1, page)
-        self._last_activity = datetime.now()
-        self._show_empty("loading")
-        QApplication.processEvents()
+        # Auto-refresh must not count as user activity (idle lock)
+        # nor flash the loading panel over visible rows.
+        scroll = selected_id = None
+        if auto:
+            scroll = (self.table.verticalScrollBar().value(),
+                      self.table.horizontalScrollBar().value())
+            current = self.table.currentRow()
+            if 0 <= current < len(self.rows):
+                selected_id = self.rows[current].get("id")
+        else:
+            self._last_activity = datetime.now()
+            self._show_empty("loading")
+            QApplication.processEvents()
         filt = self.current_filter()
         result = self.backend.call("calls.query", {
             "filter": filt, "page": self.page, "page_size": self.page_size})
@@ -1791,7 +1904,7 @@ class MainWindow(QMainWindow):
             # Stale page beyond the end (records shrank / old page
             # number): re-query the real last page instead of
             # showing an empty grid with a nonsense label.
-            self.refresh_logs(page=state["page"])
+            self.refresh_logs(page=state["page"], auto=auto)
             return
         self.table.setRowCount(len(self.rows))
         for r, row in enumerate(self.rows):
@@ -1816,6 +1929,18 @@ class MainWindow(QMainWindow):
         self.status_label.setText(
             f"{self.tr.t('last_received')}: "
             f"{format_datetime(last, self._dt_format, self._display_tz) if last else self.tr.t('waiting')}")
+        self._records_signature = records_signature(status)
+        self._clock_drift_date = clock_drift_date(status)
+        self._render_clock_banner()
+        if auto:
+            if selected_id is not None:
+                for r, row in enumerate(self.rows):
+                    if row.get("id") == selected_id:
+                        self.table.selectRow(r)
+                        break
+            if scroll is not None:
+                self.table.verticalScrollBar().setValue(scroll[0])
+                self.table.horizontalScrollBar().setValue(scroll[1])
 
     def _detail_rows(self, detail: dict):
         """(main, additional) localized label/value rows for the
@@ -1992,6 +2117,13 @@ class MainWindow(QMainWindow):
         return rows, summary, config
 
     def export(self, kind: str):
+        self._exporting = True
+        try:
+            self._export(kind)
+        finally:
+            self._exporting = False
+
+    def _export(self, kind: str):
         filt = self.current_filter()
         if not any([filt["extension"], filt["phone_contains"],
                     filt["directions"], filt["statuses"]]):
@@ -2019,30 +2151,41 @@ class MainWindow(QMainWindow):
                 export_pdf(rows, path, company, self.tr.lang, summary,
                            company_logo=logo,
                            datetime_format=self._dt_format,
-                           display_timezone=self._display_tz)
+                           display_timezone=self._display_tz,
+                           period=self._report_period())
             QMessageBox.information(self, "Raneen SMDR", self.tr.t("saved"))
         except Exception as exc:
             QMessageBox.warning(self, self.tr.t("error"),
                                 f"{self.tr.t('err_generic')} "
                                 f"({type(exc).__name__})")
 
+    def _report_period(self) -> str:
+        return (f"{self.f_from.date().toString('yyyy-MM-dd')} — "
+                f"{self.f_to.date().toString('yyyy-MM-dd')}")
+
     def print_report(self):
-        from PySide6.QtGui import QTextDocument
+        self._exporting = True
+        try:
+            self._print_report()
+        finally:
+            self._exporting = False
+
+    def _print_report(self):
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-        from ..reports import build_report_html
+        from ..reports import _a4_landscape_layout
         rows, summary, config = self._export_rows()
         company = config.get("company_name", "")
         import base64
         logo = base64.b64decode(config["company_logo_b64"]) \
             if config.get("company_logo_b64") else None
-        printer = QPrinter()
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setPageLayout(_a4_landscape_layout())
         if QPrintDialog(printer, self).exec():
-            doc = QTextDocument()
-            doc.setHtml(build_report_html(rows, company, self.tr.lang,
-                                         summary, logo,
-                                         self._dt_format,
-                                         self._display_tz))
-            doc.print_(printer)
+            render_print_report(
+                rows, printer, company, self.tr.lang, summary,
+                company_logo=logo, datetime_format=self._dt_format,
+                display_timezone=self._display_tz,
+                period=self._report_period())
 
     # -- settings -------------------------------------------------------------
     def _apply_display_config(self, config: dict):
@@ -2054,17 +2197,55 @@ class MainWindow(QMainWindow):
         self.page_size = config.get("default_page_size", 50)
         if hasattr(self, "page_size_box"):
             self.page_size_box.setCurrentText(str(self.page_size))
-        self._auto_refresh = bool(config.get("auto_refresh"))
-        seconds = config.get("auto_refresh_seconds", 30)
+        self._auto_refresh = bool(config.get("auto_refresh", True))
+        seconds = config.get("auto_refresh_seconds", 5)
         if self._auto_refresh and self.authenticated:
             self._auto_timer.start(int(seconds) * 1000)
         else:
             self._auto_timer.stop()
 
+    def _render_clock_banner(self):
+        if getattr(self, "_clock_drift_date", None):
+            self.clock_banner.setText(self.tr.t("clock_drift").format(
+                date=self._clock_drift_date))
+            self.clock_banner.show()
+        elif hasattr(self, "clock_banner"):
+            self.clock_banner.hide()
+
+    def _auto_refresh_paused(self) -> bool:
+        """Never reload under a modal dialog (record details,
+        confirmations, file pickers) or during export/print; the
+        signature stays stale so the next poll catches up."""
+        return self._exporting or \
+            QApplication.activeModalWidget() is not None
+
     def _auto_refresh_logs(self):
-        if self.authenticated and self._auto_refresh \
-                and self.stack.currentWidget() is self.logs_page:
-            self.refresh_logs()
+        """Poll collector status only (cheap IPC); reload the page
+        once when the stored-record signature changes. Badges,
+        last-received and the clock banner update every poll even
+        without new records; KPIs update with the reload."""
+        if not (self.authenticated and self._auto_refresh
+                and self.stack.currentWidget() is self.logs_page):
+            return
+        if self._auto_refresh_paused():
+            return
+        status = self.backend.call("collector.status")
+        if not status.get("ok"):
+            if status.get("error") == "AUTH_REQUIRED":
+                self.logout()
+                return
+            self._update_status_badges(False)
+            return
+        self._update_status_badges(
+            True, status.get("state", "unconfigured"))
+        last = status.get("last_received_utc")
+        self.status_label.setText(
+            f"{self.tr.t('last_received')}: "
+            f"{format_datetime(last, self._dt_format, self._display_tz) if last else self.tr.t('waiting')}")
+        self._clock_drift_date = clock_drift_date(status)
+        self._render_clock_banner()
+        if records_signature(status) != self._records_signature:
+            self.refresh_logs(auto=True)
 
     def load_settings(self):
         if not self.authenticated:
@@ -2111,10 +2292,10 @@ class MainWindow(QMainWindow):
                 0, self.gen_page_size.findData(
                     config.get("default_page_size", 50))))
             self.gen_auto_refresh.setChecked(
-                bool(config.get("auto_refresh")))
+                bool(config.get("auto_refresh", True)))
             self.gen_refresh_seconds.setCurrentIndex(max(
                 0, self.gen_refresh_seconds.findData(
-                    config.get("auto_refresh_seconds", 30))))
+                    config.get("auto_refresh_seconds", 5))))
             self.retention.setCurrentIndex(max(
                 0, self.retention.findData(
                     config.get("retention_days", 0))))
@@ -2130,6 +2311,8 @@ class MainWindow(QMainWindow):
             self.conn_pbx_status.setText(
                 self.tr.t(pbx_badge_key(state)) if reachable
                 else self.tr.t("pbx_failed"))
+            self._last_status = status
+            self._render_diagnosis(status)
             last = status.get("last_received_utc")
             self.conn_last_received.setText(
                 format_datetime(last, self._dt_format, self._display_tz)
@@ -2220,6 +2403,33 @@ class MainWindow(QMainWindow):
         if not (1 <= params["port"] <= 65535):
             return "INVALID_PORT"
         return None
+
+    def _render_diagnosis(self, status: dict):
+        port = status.get("port") or self.cfg_port.value()
+        ips = status.get("local_ips") or self._this_pc_ips()
+        self.conn_avaya_values.setText(
+            self._avaya_values_text(port, ips))
+        waiting = (status.get("state") == "listening"
+                   and not status.get("frames_received"))
+        self.diagnosis_group.setVisible(bool(waiting))
+        if not waiting:
+            return
+        ip = ips[0] if ips else "—"
+        text = self.tr.t("diagnosis_waiting").format(ip=ip, port=port)
+        profiles = status.get("network_profiles") or []
+        if any(str(p.get("NetworkCategory", "")).lower() == "public"
+               for p in profiles):
+            text += "\n" + self.tr.t("diagnosis_public_network")
+        self.diagnosis_label.setText(text)
+
+    def repair_connection(self):
+        result = launch_elevated_repair(
+            self.cfg_port.value(), collector_program_path())
+        self._show_banner(
+            self.conn_banner,
+            self.tr.t("repair_started" if result.get("ok")
+                      else "repair_failed"),
+            ok=bool(result.get("ok")))
 
     def test_connection(self):
         error = self._validate_connection_inputs()

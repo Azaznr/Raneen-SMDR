@@ -13,6 +13,8 @@ import threading
 from . import VERSION
 from .auth import AuthService
 from .collector import Collector, test_bind
+from .firewall import (collector_program_path, ensure_firewall,
+                       network_profiles)
 from .db import CallFilter, Database
 from .timeutil import is_valid_timezone, system_timezone, utc_now
 from .pipeline import Pipeline
@@ -27,8 +29,8 @@ def _default_config() -> dict:
         "appearance": "system", "retention_days": 0,
         "idle_lock_minutes": 15, "configured": False,
         "company_logo_b64": "", "datetime_format": "yyyy-MM-dd HH:mm:ss",
-        "default_page_size": 50, "auto_refresh": False,
-        "auto_refresh_seconds": 30, "backup_schedule": "off",
+        "default_page_size": 50, "auto_refresh": True,
+        "auto_refresh_seconds": 5, "backup_schedule": "off",
         "last_backup": None,
     }
 
@@ -38,7 +40,7 @@ DATETIME_FORMATS = ("yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd hh:mm AP",
                     "dd/MM/yyyy HH:mm", "dd/MM/yyyy hh:mm AP",
                     "MM/dd/yyyy hh:mm AP")
 PAGE_SIZES = (25, 50, 100)
-REFRESH_SECONDS = (10, 30, 60, 300)
+REFRESH_SECONDS = (5, 10, 30, 60, 300)
 BACKUP_SCHEDULES = ("off", "daily", "weekly")
 MAX_LOGO_BYTES = 512 * 1024
 
@@ -78,7 +80,7 @@ def validate_config(cfg: dict) -> str | None:
         return "INVALID_DATETIME_FORMAT"
     if cfg.get("default_page_size", 50) not in PAGE_SIZES:
         return "INVALID_PAGE_SIZE"
-    if cfg.get("auto_refresh_seconds", 30) not in REFRESH_SECONDS:
+    if cfg.get("auto_refresh_seconds", 5) not in REFRESH_SECONDS:
         return "INVALID_REFRESH_INTERVAL"
     if cfg.get("backup_schedule", "off") not in BACKUP_SCHEDULES:
         return "INVALID_BACKUP_SCHEDULE"
@@ -141,8 +143,18 @@ class ServiceCore:
         self.db = Database(os.path.join(data_dir, "smdr.sqlite3"))
         self.spool = Spool(os.path.join(data_dir, "spool"))
         self.auth = AuthService(self.db)
-        self.config = {**_default_config(),
-                       **(self.db.get_setting("config", {}) or {})}
+        stored = self.db.get_setting("config", {}) or {}
+        self.config = {**_default_config(), **stored}
+        if not stored.get("auto_refresh_default_applied"):
+            # One-time migration (owner: "why must I press refresh?"):
+            # installs created while auto-refresh defaulted OFF get
+            # it ON every 5 s once; an explicit later choice in
+            # Settings is then preserved by the flag.
+            self.config.update(auto_refresh=True,
+                               auto_refresh_seconds=5,
+                               auto_refresh_default_applied=True)
+            if stored:
+                self.db.set_setting("config", self.config)
         self.collector: Collector | None = None
         self.pipeline: Pipeline | None = None
         self._lock = threading.RLock()
@@ -472,6 +484,13 @@ class ServiceCore:
                 return {"ok": False, "error": start_error}
             self.config = cfg
             self.db.set_setting("config", cfg)
+            if cfg.get("mode") == "receive":
+                # Port change: refresh the port rule. The service
+                # account usually cannot; the program-scoped rule
+                # from the installer already covers any port, and
+                # the GUI offers one-click elevated repair.
+                self._firewall_status = ensure_firewall(
+                    cfg.get("port", 9000), collector_program_path())
             self.auth.idle_seconds = max(
                 5, min(cfg.get("idle_lock_minutes", 15), 60)) * 60
             self.db.log_event("info", "CONFIG_APPLIED")
@@ -542,6 +561,13 @@ class ServiceCore:
             "last_error": stats.last_error if stats else None,
             "spool_bytes": self.spool.size(),
             "db": db_stats,
+            # Plain-language diagnosis inputs for the GUI checklist:
+            # where Avaya must send, and whether Windows may be
+            # silently classifying this LAN as Public.
+            "local_ips": local_ip_addresses(),
+            "network_profiles": network_profiles(),
+            "firewall": getattr(self, "_firewall_status",
+                                {"ok": None, "reason": "installer"}),
         }
 
     def _diagnostics(self) -> dict:

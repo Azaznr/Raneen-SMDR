@@ -83,10 +83,19 @@ Filename: "icacls.exe"; Parameters: """{commonappdata}\Raneen\SMDR\staging"" /gr
 Filename: "{app}\service\RaneenSMDRCollector.exe"; Parameters: "--startup auto install"; Flags: runhidden waituntilterminated; Check: ServiceMissing
 Filename: "sc.exe"; Parameters: "config {#ServiceName} obj= ""NT AUTHORITY\LocalService"" start= auto"; Flags: runhidden waituntilterminated
 Filename: "sc.exe"; Parameters: "failure {#ServiceName} reset= 86400 actions= restart/5000/restart/30000/restart/60000"; Flags: runhidden waituntilterminated
-; 4) Inbound firewall rule scoped to the collector program on
-;    private/domain profiles (source-IP allowlist is enforced in app).
+; 4) Inbound firewall rules created HERE with admin consent so a
+;    non-technical customer never touches Windows Firewall. ALL
+;    profiles (profile=any): a LAN Windows classified as Public
+;    silently blocked every call when this was private/domain only
+;    (field case 2026-12-27). Scope stays narrow: the collector
+;    program itself (covers any later port change), plus the SMDR
+;    TCP ports (7082 Avaya standard + 9000 product default) from
+;    the local subnet only. The app also drops any source that is
+;    not the configured PBX IP.
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Raneen SMDR Collector"""; Flags: runhidden waituntilterminated
-Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Raneen SMDR Collector"" dir=in action=allow program=""{app}\service\RaneenSMDRCollector.exe"" profile=private,domain enable=yes"; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Raneen SMDR Port"""; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Raneen SMDR Collector"" dir=in action=allow program=""{app}\service\RaneenSMDRCollector.exe"" protocol=TCP profile=any enable=yes"; Flags: runhidden waituntilterminated
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Raneen SMDR Port"" dir=in action=allow protocol=TCP localport=7082,9000 remoteip=localsubnet profile=any enable=yes"; Flags: runhidden waituntilterminated
 ; 5) Start service, then offer the GUI (setup wizard on first run).
 Filename: "sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden waituntilterminated
 Filename: "{app}\ui\RaneenSMDR.exe"; Description: "Launch Raneen SMDR"; Flags: nowait postinstall skipifsilent
@@ -220,6 +229,9 @@ begin
          'remove', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Exec('netsh.exe',
          'advfirewall firewall delete rule name="Raneen SMDR Collector"',
+         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec('netsh.exe',
+         'advfirewall firewall delete rule name="Raneen SMDR Port"',
          '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
   if CurUninstallStep = usPostUninstall then

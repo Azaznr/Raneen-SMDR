@@ -57,6 +57,16 @@ def row_values(row: dict, lang: str = "ar", datetime_format: str | None = None,
             values.append(DIRECTION_LABELS[lang].get(row.get(key), row.get(key) or "—"))
         elif key == "status":
             values.append(STATUS_LABELS[lang].get(row.get(key), row.get(key) or "—"))
+        elif key in ("parse_state", "time_quality"):
+            labels = {
+                "ar": {"accepted": "مقبول", "quarantined": "معزول",
+                       "verified": "موثّق", "suspected": "مشتبه",
+                       "unknown": "غير معروف"},
+                "en": {"accepted": "Accepted", "quarantined": "Quarantined",
+                       "verified": "Verified", "suspected": "Suspected",
+                       "unknown": "Unknown"},
+            }[lang]
+            values.append(labels.get(row.get(key), row.get(key) or "—"))
         else:
             value = row.get(key)
             values.append("—" if value is None or value == "" else value)
@@ -208,15 +218,22 @@ def _inject_logo_xlsx(path: str, company_logo: bytes | None = None) -> None:
         pass  # logo is decoration; never fail an export for it
 
 
+# Column widths (%) summing to 100 so the table always fills the
+# printable width instead of shrinking to content.
+_COLUMN_WIDTHS = [12, 6, 10, 10, 10, 7, 7, 7, 8, 8, 8, 7][:len(COLUMNS)]
+
+
 def build_report_html(rows: list[dict], company: str = "", lang: str = "ar",
                       summary: dict | None = None,
                       company_logo: bytes | None = None,
                       datetime_format: str | None = None,
-                      display_timezone: str | None = None) -> str:
+                      display_timezone: str | None = None,
+                      period: str = "") -> str:
     import html as html_mod
     rtl = lang == "ar"
-    headers = "".join(f"<th>{html_mod.escape(ar if rtl else en)}</th>"
-                      for _k, en, ar in COLUMNS)
+    headers = "".join(
+        f'<th width="{w}%">{html_mod.escape(ar if rtl else en)}</th>'
+        for (_k, en, ar), w in zip(COLUMNS, _COLUMN_WIDTHS))
     body_rows = []
     for row in rows:
         cells = "".join(
@@ -234,53 +251,160 @@ def build_report_html(rows: list[dict], company: str = "", lang: str = "ar",
                    + base64.b64encode(company_logo).decode())
         else:
             src = logo_png_data_uri(360)
-        logo_img = (f'<img src="{src}" '
-                    'style="height:44px" alt="Raneen SMDR">')
+        logo_img = (f'<img src="{src}" width="220" '
+                    'alt="Raneen SMDR">')
     except Exception:
         logo_img = ""
     unit = ("وحدة القياس: سجلات SMDR (أجزاء)، ليست مكالمات فريدة" if rtl
             else "Unit: SMDR records (legs), not unique calls")
     total = summary.get("total_records", len(rows)) if summary else len(rows)
+    period_html = ""
+    if period:
+        label = "الفترة" if rtl else "Period"
+        period_html = f"{label}: {html_mod.escape(period)} · "
+    # Sizes in px: the document is laid out at 96 dpi (see
+    # _render_report), so 13px ≈ 10pt on paper — readable, and the
+    # table spans the full printable width at any device resolution.
     return f"""<!DOCTYPE html><html dir="{'rtl' if rtl else 'ltr'}"><head>
 <meta charset="utf-8"><style>
-body {{ font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 10pt; color:#142A40; }}
-h1 {{ font-size: 16pt; margin: 0 0 4px; }} .meta {{ color:#47617a; font-size:9pt; }}
-table {{ border-collapse: collapse; width: 100%; margin-top: 12px; }}
-th {{ background:#142A40; color:#ffffff; border:1px solid #142A40; padding:6px; font-size:9pt; }}
-td {{ border:1px solid #d7e0e8; padding:5px 6px; font-size:9pt; }}
+body {{ font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 13px; color:#142A40; }}
+h1 {{ font-size: 22px; margin: 0 0 4px; }} .meta {{ color:#47617a; font-size:12px; }}
+table.data {{ border-collapse: collapse; width: 100%; margin-top: 12px; }}
+table.data th {{ background:#142A40; color:#ffffff; border:1px solid #142A40; padding:4px 3px; font-size:11px; }}
+table.data td {{ border:1px solid #d7e0e8; padding:3px; font-size:11px; }}
 </style></head><body>
-<div>{logo_img}</div>
-<h1>{title} — Raneen SMDR</h1>
-<div class="meta">{unit} · {'الإجمالي' if rtl else 'Total'}: {total} ·
+<table width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="32%">{logo_img}</td>
+<td width="68%" align="{'left' if rtl else 'right'}"><h1>{title} — Raneen SMDR</h1>
+<div class="meta">{period_html}{'الإجمالي' if rtl else 'Total'}: {total} ·
 {datetime.now().strftime('%Y-%m-%d %H:%M')}</div>
-<table><thead><tr>{headers}</tr></thead>
+<div class="meta">{unit}</div></td>
+</tr></table>
+<table class="data" width="100%" cellpadding="0" cellspacing="0"><thead><tr>{headers}</tr></thead>
 <tbody>{''.join(body_rows)}</tbody></table>
 </body></html>"""
+
+
+_LAYOUT_DPI = 96.0  # document layout units; painter scales to device
+
+
+def _a4_landscape_layout():
+    from PySide6.QtCore import QMarginsF
+    from PySide6.QtGui import QPageLayout, QPageSize
+    return QPageLayout(QPageSize(QPageSize.PageSizeId.A4),
+                       QPageLayout.Orientation.Landscape,
+                       QMarginsF(10, 10, 10, 10),
+                       QPageLayout.Unit.Millimeter)
+
+
+def _layout_document(html: str, layout):
+    """Lay the report out at 96 dpi in the layout's printable area.
+
+    Returns (document, page_width, page_height, footer_height) in
+    layout units. Kept separate so tests can assert the table fills
+    the printable width without a PDF renderer."""
+    from PySide6.QtCore import QSizeF
+    from PySide6.QtGui import QPageLayout, QTextDocument, QTextTable
+
+    paint_pt = layout.paintRect(QPageLayout.Unit.Point)
+    page_w = paint_pt.width() / 72.0 * _LAYOUT_DPI
+    page_h = paint_pt.height() / 72.0 * _LAYOUT_DPI
+    footer_h = 22.0
+    doc = QTextDocument()
+    doc.setDocumentMargin(0)
+    doc.setHtml(html)
+    doc.setPageSize(QSizeF(page_w, page_h - footer_h))
+    # Repeat the column header row on every page.
+    for block in doc.rootFrame().childFrames():
+        if isinstance(block, QTextTable) and block.rows() > 1:
+            fmt = block.format()
+            fmt.setHeaderRowCount(1)
+            block.setFormat(fmt)
+    return doc, page_w, page_h, footer_h
+
+
+def _render_report(device, html: str, lang: str = "ar") -> int:
+    """Paint the report document onto a QPdfWriter or QPrinter.
+
+    The document is laid out once at 96 dpi in the device's printable
+    area and the painter scales it to the device resolution. Laying
+    out directly at the device resolution was the tiny-content bug:
+    QPdfWriter defaults to 1200 dpi, so the page size in pixels was
+    ~12x the layout the fonts were sized for and everything shrank
+    into a corner. Returns the page count.
+    """
+    from PySide6.QtCore import QRectF, QSizeF
+    from PySide6.QtGui import (QColor, QFont, QPageLayout, QPainter,
+                               QTextDocument)
+
+    layout = device.pageLayout()
+    doc, page_w, page_h, footer_h = _layout_document(html, layout)
+    pages = max(1, doc.pageCount())
+    margins_pt = layout.margins(QPageLayout.Unit.Point)
+    margin_x = margins_pt.left() / 72.0 * _LAYOUT_DPI
+    margin_y = margins_pt.top() / 72.0 * _LAYOUT_DPI
+    scale = device.resolution() / _LAYOUT_DPI
+    painter = QPainter(device)
+    try:
+        for page in range(pages):
+            if page:
+                device.newPage()
+            painter.save()
+            painter.scale(scale, scale)
+            painter.translate(margin_x, margin_y)
+            clip = QRectF(0, page * (page_h - footer_h),
+                          page_w, page_h - footer_h)
+            painter.translate(0, -page * (page_h - footer_h))
+            doc.drawContents(painter, clip)
+            painter.restore()
+            painter.save()
+            painter.scale(scale, scale)
+            painter.setPen(QColor("#47617a"))
+            font = QFont()
+            font.setPixelSize(11)
+            painter.setFont(font)
+            label = (f"صفحة {page + 1} من {pages}" if lang == "ar"
+                     else f"Page {page + 1} of {pages}")
+            painter.drawText(
+                QRectF(margin_x, margin_y + page_h - footer_h + 4,
+                       page_w, footer_h),
+                0x84,  # AlignHCenter | AlignTop
+                label)
+            painter.restore()
+    finally:
+        painter.end()
+    return pages
 
 
 def export_pdf(rows: list[dict], dest_path: str, company: str = "",
                lang: str = "ar", summary: dict | None = None,
                company_logo: bytes | None = None,
                datetime_format: str | None = None,
-               display_timezone: str | None = None) -> int:
+               display_timezone: str | None = None,
+               period: str = "") -> int:
     """PDF via Qt for correct Arabic shaping. Requires a QApplication
     (offscreen is fine)."""
-    from PySide6.QtCore import QMarginsF
-    from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
+    from PySide6.QtGui import QPdfWriter
 
     tmp = dest_path + ".tmp"
     writer = QPdfWriter(tmp)
-    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-    writer.setPageLayout(QPageLayout(
-        QPageSize(QPageSize.PageSizeId.A4),
-        QPageLayout.Orientation.Landscape,
-        QMarginsF(12, 12, 12, 12), QPageLayout.Unit.Millimeter))
+    writer.setResolution(300)
+    writer.setPageLayout(_a4_landscape_layout())
     writer.setTitle("Raneen SMDR Report")
-    doc = QTextDocument()
-    doc.setHtml(build_report_html(rows, company, lang, summary,
-                                  company_logo, datetime_format,
-                                  display_timezone))
-    doc.setPageSize(writer.pageLayout().paintRectPixels(writer.resolution()).size())
-    doc.print_(writer)
+    _render_report(writer, build_report_html(
+        rows, company, lang, summary, company_logo, datetime_format,
+        display_timezone, period), lang)
     os.replace(tmp, dest_path)
     return len(rows)
+
+
+def print_report(rows: list[dict], printer, company: str = "",
+                 lang: str = "ar", summary: dict | None = None,
+                 company_logo: bytes | None = None,
+                 datetime_format: str | None = None,
+                 display_timezone: str | None = None,
+                 period: str = "") -> int:
+    """Print through the exact same layout path as PDF export."""
+    return _render_report(printer, build_report_html(
+        rows, company, lang, summary, company_logo, datetime_format,
+        display_timezone, period), lang)

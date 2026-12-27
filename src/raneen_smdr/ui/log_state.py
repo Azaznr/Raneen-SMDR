@@ -8,6 +8,8 @@ mode, no record yet), Not Configured, or Connection Failed.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 
 def pagination(total: int, page: int, page_size: int) -> dict:
     """Clamp page into range. Zero records is page 1 of 1 with both
@@ -74,3 +76,48 @@ def format_duration(seconds) -> str:
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def records_signature(status: dict | None) -> tuple:
+    """Cheap change detector for auto-refresh polling: the stored
+    record count plus the newest record time. Polling compares this
+    instead of re-querying the page, so an unchanged log never
+    flickers and a new record reloads exactly once."""
+    status = status or {}
+    db = status.get("db") or {}
+    return (db.get("legs"), db.get("newest_record_utc"))
+
+
+def _parse_utc(value):
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def clock_drift_date(status: dict | None,
+                     threshold_days: int = 2) -> str | None:
+    """Record date (yyyy-MM-dd) when the PBX clock is far off.
+
+    Compares the newest record's own timestamp with when it was
+    actually received: a PBX still on 2006 delivers records today
+    stamped 2006, which the current-month date filter then hides
+    (owner trial). A quiet weekend is not drift — old records
+    received old compare equal. Returns None when clocks agree
+    within the threshold or data is missing."""
+    status = status or {}
+    db = status.get("db") or {}
+    newest = _parse_utc(db.get("newest_record_utc"))
+    if newest is None:
+        return None
+    received = _parse_utc(status.get("last_received_utc")
+                           or db.get("last_received_utc")) \
+        or datetime.now(timezone.utc)
+    if abs((received - newest).days) > threshold_days:
+        return newest.strftime("%Y-%m-%d")
+    return None

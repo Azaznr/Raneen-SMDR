@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — customer connection just works (firewall/diagnosis)
+- Field case: service Running + listening + zero calls because
+  Windows classified the LAN as Public and the installer firewall
+  rule covered private/domain only. Installer now creates both
+  rules for ALL profiles, narrowly scoped (collector program;
+  SMDR ports 7082/9000 from local subnet), with admin consent at
+  install; the program rule covers later port changes, and the
+  app still drops non-PBX sources.
+- Connection settings show a plain-language guided diagnosis when
+  listening with zero frames (destination IP/port in Manager,
+  Save+Merge, call ends first), detect Public network profile,
+  and offer one-click "إصلاح الاتصال" elevated firewall repair.
+- First-run wizard and connection settings show the exact
+  copyable values to enter in Avaya Manager (this PC IP + port).
+
+## Unreleased — Call Logs auto-update + PBX clock-drift banner
+- Call Logs now updates by itself: auto-refresh defaults ON every
+  5 seconds (existing installs migrate once; an explicit later
+  choice is preserved). Polling checks collector status only and
+  reloads the current page/filters once when new records arrive,
+  preserving scroll/selection, without a loading flicker; KPIs,
+  last-received and the service/PBX badges update live. Paused
+  under modal dialogs and during export/print; never counts as
+  user activity for the idle lock.
+- Clock-drift warning banner when the newest record's date is far
+  from when it was received (PBX clock on 2006): explains the
+  date filter may hide records and how to fix the PBX clock/NTP.
+
+## Unreleased — PDF/print report layout fix
+- PDF export and printing shared a scaling bug: the document was
+  laid out at QPdfWriter's default 1200 dpi, shrinking the whole
+  report into a corner of an otherwise blank A4 page. Both paths now
+  lay out once at 96 dpi across the A4-landscape printable width and
+  scale to the device, with a readable header (logo, company, period,
+  total), repeated column headers, and page numbers.
+
 ## 0.9.1-rc.6 — installer service-stop wait + settings improvements
 - Installer: upgrade and uninstall now wait until the collector
   service is really STOPPED (poll 500 ms, up to 30 s) before
