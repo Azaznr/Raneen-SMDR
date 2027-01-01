@@ -1,0 +1,122 @@
+{
+  "approved_automatic_triggers": {},
+  "checks": {
+    "CI policy": {
+      "run": [
+        "{python}",
+        "tools/ci_policy_check.py"
+      ]
+    },
+    "Lint (errors)": {
+      "needs": [
+        "command:ruff"
+      ],
+      "run": [
+        "ruff",
+        "check",
+        "--no-cache",
+        "--select",
+        "E9,F63,F7,F82",
+        "."
+      ]
+    },
+    "Core tests": {
+      "tests": [
+        "tests/test_core.py",
+        "tests/test_parser.py",
+        "tests/test_frozen_entry.py",
+        "tests/test_ci_policy.py"
+      ],
+      "needs": [
+        "module:pytest"
+      ],
+      "env": {
+        "QT_QPA_PLATFORM": "offscreen"
+      },
+      "run": [
+        "{python}",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "{path}"
+      ]
+    },
+    "All tests": {
+      "tests": [
+        "tests/test_*.py"
+      ],
+      "needs": [
+        "module:pytest"
+      ],
+      "env": {
+        "QT_QPA_PLATFORM": "offscreen"
+      },
+      "run": [
+        "{python}",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "{path}"
+      ]
+    },
+    "Static analysis": {
+      "needs": [
+        "module:bandit"
+      ],
+      "run": [
+        "{python}",
+        "-m",
+        "bandit",
+        "-q",
+        "-r",
+        "src",
+        "scripts",
+        "tools",
+        "-lll",
+        "-iii"
+      ]
+    },
+    "Known vulnerabilities": {
+      "needs": [
+        "module:pip_audit"
+      ],
+      "run": [
+        "{python}",
+        "-m",
+        "pip_audit",
+        "--disable-pip",
+        "--no-deps",
+        "-r",
+        "requirements.lock"
+      ]
+    }
+  },
+  "local": {
+    "quick": [
+      "CI policy",
+      "Lint (errors)",
+      "Core tests"
+    ],
+    "full": [
+      "CI policy",
+      "Lint (errors)",
+      "All tests",
+      "Static analysis",
+      "Known vulnerabilities"
+    ],
+    "security": [
+      "CI policy",
+      "Static analysis",
+      "Known vulnerabilities"
+    ]
+  },
+  "not_covered_locally": [
+    "Windows: tests, EXE, installer, service, named pipe",
+    "1M-record benchmark and soak on Windows reference hardware",
+    "live Avaya UAT"
+  ]
+}

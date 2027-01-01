@@ -142,6 +142,11 @@ def test_admin_launcher_runs_as_main_script():
     assert "attempted relative import" not in result.stderr
 
 
+def test_workflow_copy_in_docs_is_identical():
+    assert (ROOT / "docs" / "build-windows-workflow.yml").read_text() == \
+        (ROOT / ".github" / "workflows" / "build-windows.yml").read_text()
+
+
 def test_workflow_has_frozen_entry_smoke():
     workflow = (ROOT / "docs" / "build-windows-workflow.yml").read_text()
     assert "relative-import guard" in workflow

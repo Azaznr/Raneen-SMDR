@@ -5,12 +5,16 @@
 # without documenting why in docs/quality/QUALITY_REPORT.md).
 name: code-quality
 on:
-  push:
-    branches: [main, "quality/**"]
-  pull_request:
+  workflow_dispatch:   # manual only: docs/CI_CD_POLICY.md
+permissions:
+  contents: read
+concurrency:
+  group: code-quality-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   desloppify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
